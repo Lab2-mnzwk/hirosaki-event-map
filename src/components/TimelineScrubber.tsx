@@ -7,6 +7,7 @@ import { RANGES, type CalendarDay, type TimelineRange } from "@/lib/explorer-dat
 
 interface TimelineScrubberProps {
   days: CalendarDay[];
+  weekend: boolean;
   first: number;
   last: number;
   range: TimelineRange;
@@ -19,12 +20,11 @@ interface TimelineScrubberProps {
 }
 
 export function TimelineScrubber({
-  days, first, last, range, isPlaying, previewEnabled,
+  days, weekend, first, last, range, isPlaying, previewEnabled,
   onSelectIndex, onChangeRange, onTogglePlay, onTogglePreview,
 }: TimelineScrubberProps) {
   const track = useRef<HTMLDivElement>(null);
   const maxCount = Math.max(1, ...days.map(d => d.events.length));
-  const weekend = first !== last;
 
   // 画面全体をスクロールせず、選択日だけを横スクロールの範囲内に収める。
   useEffect(() => {
@@ -74,7 +74,7 @@ export function TimelineScrubber({
       <input type="range" min={0} max={days.length - 1} value={first}
         onChange={e => onSelectIndex(Number(e.target.value))}
         aria-label="時系列日付スライダー"
-        aria-valuetext={formatJstDateLabel(days[first].key).full + (weekend ? "から日曜まで" : "")}
+        aria-valuetext={formatJstDateLabel(days[first].key).full + (weekend && first !== last ? "から日曜まで" : "")}
         className="block w-full accent-[#162a42] h-6 cursor-pointer" />
       <div className="flex items-center justify-between gap-1 text-xs font-semibold">
         <button type="button" onClick={onTogglePlay} aria-label={isPlaying ? "再生を停止" : "時系列を再生"}

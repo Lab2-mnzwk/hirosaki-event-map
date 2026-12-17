@@ -1,5 +1,8 @@
 "use client";
 
+import { EventSchedule } from "@/components/EventSchedule";
+import { effectiveTags } from "@/lib/pipeline/guardrail";
+
 import { useCallback, useEffect, useState } from "react";
 import {
   ShieldCheck,
@@ -114,7 +117,7 @@ const SAMPLE_WEBHOOK_JSON = JSON.stringify(
         postUrl: "https://www.instagram.com/p/MUSE_DEMO_PRIVATE/",
         postedAt: "2026-12-17T09:30:00+09:00",
         title: "フォロワー様限定 冬のシークレット試食会",
-        summary: "12月23日開催。フォロワー限定、場所の詳細は参加確定後にDMでお伝えします。",
+        summary: "12月23日開催。フォロワー限定、場所の詳細は参加確定後にDMでお伝えします。\n#弘前周辺イベントマップ",
         hashtags: ["弘前イベントマップ"],
         minimizedMode: true,
       },
@@ -152,7 +155,7 @@ const GUARDRAIL_PRESETS = [
     label: "3. 五所川原市開催（9市町村外で自動除外）",
     mode: "all_public_with_optout" as IgCollectionMode,
     caption:
-      "【五所川原 冬のパンマルシェ】\n12月25日 10:00〜16:00\n会場：五所川原市 ELMホール\n入場無料",
+      "【五所川原 冬のパンマルシェ】\n12月25日 10:00〜16:00\n会場：五所川原市 ELMホール\n入場無料\n#弘前周辺イベントマップ",
   },
   {
     label: "4. 明示タグなし（Layer 1 スキップ保護）",
@@ -231,6 +234,9 @@ export default function AdminDashboardPage() {
     if (res.ok) {
       showToast("イベントのステータスを更新しました。");
       loadOverview();
+    } else {
+      showToast((await res.json().catch(() => null))?.error ?? "更新できませんでした。");
+      if (res.status === 409) loadOverview();
     }
   };
 
@@ -246,6 +252,9 @@ export default function AdminDashboardPage() {
     if (res.ok) {
       showToast("主催者設定を更新しました。");
       loadOverview();
+    } else {
+      showToast((await res.json().catch(() => null))?.error ?? "更新できませんでした。");
+      if (res.status === 409) loadOverview();
     }
   };
 
@@ -534,8 +543,9 @@ export default function AdminDashboardPage() {
                     </div>
                     <h2 className="text-base font-bold text-[#162a42] break-words">{ev.title}</h2>
                     <div className="text-xs text-slate-500">
-                      {ev.organizerName} ／ {formatJstDateLabel(getJstKeyFromIso(ev.firstStartAt)).full} ／ {ev.venueName}
+                      {ev.organizerName} ／ {ev.venueName}
                     </div>
+                    {ev.scheduleNote?.includes("仮設定") ? "開催日未確定・再登録が必要です" : <EventSchedule event={ev} />}
                   </div>
                   {sourceLinks[0] && (
                     <a
@@ -724,7 +734,7 @@ export default function AdminDashboardPage() {
                   onChange={(e) => setImportRequireTag(e.target.checked)}
                   className="accent-[#162a42]"
                 />
-                <span>オプトインタグ（#弘前周辺イベントマップ / #弘前イベントマップ）を必須チェックする（推奨）</span>
+                <span>オプトインタグ（#弘前周辺イベントマップ / #弘前イベントマップ）を必須にする（解除はInstagram以外の公的情報用）</span>
               </label>
 
               <button
@@ -800,7 +810,7 @@ export default function AdminDashboardPage() {
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
               >
                 <option value="hashtag_optin_only">hashtag_optin_only（指定タグ付きのみ収集）</option>
-                <option value="all_public_with_optout">all_public_with_optout（通常公開＋除外タグ）</option>
+                <option value="all_public_with_optout">all_public_with_optout（旧設定・標準タグ必須）</option>
                 <option value="manual_only">manual_only（手動フォーム専用）</option>
               </select>
             </div>
@@ -1051,6 +1061,9 @@ export default function AdminDashboardPage() {
                         <span className="px-2 py-0.5 rounded bg-slate-100 font-mono text-[11px]">
                           {org.igCollectionMode}
                         </span>
+                        <div className="mt-1 text-xs">
+                          {effectiveTags(org.igCollectionMode, org.optinHashtags).map(t => "#" + t).join(" / ") || "自動収集なし"}
+                        </div>
                       </td>
                       <td className="py-2.5 pr-3">
                         {org.primaryMunicipalities.map((c) => MUNICIPALITY_MAP[c]?.name).join("・")}

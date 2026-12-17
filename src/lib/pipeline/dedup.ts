@@ -1,4 +1,36 @@
 import type { EventRecord, MunicipalityCode } from "@/types/domain";
+import { getJstKeyFromIso } from "@/lib/date-utils";
+
+function sourceKey(raw: string) {
+  try {
+    const url = new URL(raw);
+    if (/(^|\.)instagram\.com$/i.test(url.hostname)) {
+      const media = url.pathname.match(/^\/(?:[^/]+\/)?(?:p|reel|tv)\/([\w-]+)\/?$/);
+      if (media) return "ig:" + media[1];
+    }
+    for (const key of Array.from(url.searchParams.keys())) {
+      if (/^(utm_.*|fbclid|gclid|igsh|igshid)$/i.test(key)) url.searchParams.delete(key);
+    }
+    url.searchParams.sort();
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+const titleKey = (s: string) => s.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+
+// 個別投稿はメディアID、一覧ページは掲載元と開催情報の組で照合する。
+export function sameSourceEvent(ev: EventRecord, url: string, title: string, start: string, venue: string | null, venueName: string | null) {
+  const key = sourceKey(url);
+  if (!key) return false;
+  if (!key.startsWith("ig:") && (
+    Date.parse(ev.firstStartAt) !== Date.parse(start) ||
+    titleKey(ev.title) !== titleKey(title.slice(0, 80)) ||
+    ev.venueId !== venue || (!venue && venueName && ev.venueName !== venueName)
+  )) return false;
+  return [ev.primarySourceUrl, ...ev.sources.map(s => s.url)].some(link => link && sourceKey(link) === key);
+}
 
 function bigrams(str: string): Set<string> {
   const clean = str.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
@@ -44,7 +76,9 @@ export function findDuplicateCandidate(params: {
     const sameOrganizer = Boolean(params.organizerId && ev.organizerId && params.organizerId === ev.organizerId);
     const sameMuni = Boolean(params.municipalityCode && ev.municipalityCode === params.municipalityCode);
 
-    const score = sim + (sameVenue ? 0.35 : 0) + (sameOrganizer ? 0.2 : 0) + (sameMuni ? 0.1 : 0);
+    const sameDay = getJstKeyFromIso(params.startAt) === getJstKeyFromIso(ev.firstStartAt);
+    const reminder = sameOrganizer && sameVenue && sameDay;
+    const score = Math.max(reminder ? 0.7 : 0, sim + (sameVenue ? 0.35 : 0) + (sameOrganizer ? 0.2 : 0) + (sameMuni ? 0.1 : 0));
     if (score >= 0.7 && (!best || score > best.score)) {
       best = { eventId: ev.id, title: ev.title, score: Number(score.toFixed(2)) };
     }

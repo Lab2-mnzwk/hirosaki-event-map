@@ -106,7 +106,7 @@ async function loadVenues(): Promise<Venue[]> {
   return rows.map(venueFromRow);
 }
 
-async function loadSnapshot(): Promise<RuntimeStoreData> {
+async function loadSnapshot(onlyOrganizerId?: string): Promise<RuntimeStoreData> {
   const client = getClient();
   const windowStartIso = new Date(Date.now() - SNAPSHOT_EVENT_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
@@ -118,15 +118,14 @@ async function loadSnapshot(): Promise<RuntimeStoreData> {
     fetchAllRows("organizers", (from, to) =>
       client.from("organizers").select("*").order("created_at", { ascending: false }).range(from, to)
     ),
-    fetchAllRows("events", (from, to) =>
-      client
-        .from("events")
-        .select(EVENT_SELECT)
-        .or(`window_end_at.gte.${windowStartIso},window_end_at.is.null`)
-        .order("created_at", { ascending: false })
-        .order("id")
-        .range(from, to)
-    ),
+    fetchAllRows("events", (from, to) => {
+      const query = client.from("events").select(EVENT_SELECT);
+      // 主催者の停止時は過去分も直接読取の対象外にするため、当該主催者の全期間を読む。
+      const scoped = onlyOrganizerId
+        ? query.eq("organizer_id", onlyOrganizerId)
+        : query.or(`window_end_at.gte.${windowStartIso},window_end_at.is.null`);
+      return scoped.order("created_at", { ascending: false }).order("id").range(from, to);
+    }),
     client.from("cron_runs").select("*").order("started_at", { ascending: false }).limit(20),
   ]);
   if (cronRes.error) throw new SupabaseStoreError("cron_runs", cronRes.error);
@@ -161,12 +160,12 @@ export const supabaseDataStore: DataStore = {
   async listPublishedEvents({ fromIso, toIso }) {
     const client = getClient();
     const rows = await fetchAllRows("events(published)", (from, to) => {
-      let query = client.from("events").select(EVENT_SELECT).eq("publish_status", "published");
+      let query = client.from("events").select("*, event_occurrences(*), organizers(status)").eq("publish_status", "published");
       if (toIso) query = query.lte("first_start_at", toIso);
       if (fromIso) query = query.gte("window_end_at", fromIso);
       return query.order("first_start_at").order("id").range(from, to);
     });
-    return rows.map(eventFromRow);
+    return rows.filter(row => !row.organizer_id || (row.organizers as { status?: string } | null)?.status === "active").map(eventFromRow);
   },
 
   async listVenues() {
@@ -210,8 +209,8 @@ export const supabaseDataStore: DataStore = {
     return loadSnapshot();
   },
 
-  async transact(fn) {
-    const before = await loadSnapshot();
+  async transact(fn, onlyOrganizerId) {
+    const before = await loadSnapshot(onlyOrganizerId);
     const working = structuredClone(before);
     const result = await fn(working);
     await applyChanges(computeStoreChanges(before, working));

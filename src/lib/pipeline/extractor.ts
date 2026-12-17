@@ -7,7 +7,7 @@ import type {
 import { LOCAL_AREA_KEYWORDS } from "@/data/municipalities";
 import { evaluateLayer2Visibility } from "@/lib/pipeline/guardrail";
 
-export interface ExtractedEventCandidate {
+export interface ExtractedEventCandidate extends ParsedJapaneseDate {
   title: string;
   summary: string;
   eventStatus: EventStatus;
@@ -17,8 +17,6 @@ export interface ExtractedEventCandidate {
   tags: string[];
   isFree: boolean | null;
   priceText: string | null;
-  startAt: string | null;
-  endAt: string | null;
   municipalityHint: MunicipalityCode | null;
   rawVenueName: string | null;
   rawAddress: string | null;
@@ -406,11 +404,6 @@ export function parseOfficialDates(text: string, referenceIso: string): ParsedJa
   ));
 }
 
-function parseSimpleDate(text: string, referenceIso: string): { startAt: string | null; endAt: string | null } {
-  const res = parseJapaneseDateAndTime(text, referenceIso);
-  return { startAt: res.startAt, endAt: res.endAt };
-}
-
 /**
  * ルールベースの決定論的抽出（外部APIは呼ばない）。
  * ※ LLM（Gemini 等）による抽出は未実装。導入する場合はここを差し替え、コストとタイムアウトの上限を設けること。
@@ -447,7 +440,7 @@ export async function extractEventsFromText(params: {
   // 中止・延期判定
   const eventStatus: EventStatus = detectEventStatus(normalized);
 
-  const { startAt, endAt } = parseSimpleDate(normalized, postedAtIso);
+  const { startAt, endAt, hasTime, datePrecision } = parseJapaneseDateAndTime(normalized, postedAtIso);
   const firstLine = normalized
     .split(/\r?\n/)
     .map((l) => l.replace(/^[【「『■◆★●]/, "").replace(/[】」』]$/, "").trim())
@@ -463,6 +456,7 @@ export async function extractEventsFromText(params: {
 
   const reviewReasons: string[] = [...visibility.reasons];
   if (!startAt) reviewReasons.push("開催日時を明確に特定できず");
+  else if (!hasTime) reviewReasons.push("開始時刻未記載・時間要確認として表示");
   if (eventStatus !== "scheduled") reviewReasons.push(`開催ステータス変更（${eventStatus}）のため要確認`);
 
   const dateConf = startAt ? 0.9 : 0.45;
@@ -489,6 +483,8 @@ export async function extractEventsFromText(params: {
         priceText: isFree ? "入場・参加無料" : normalized.match(/\d{1,3}(?:,\d{3})*円[^\s、。]*/)?.[0] ?? null,
         startAt,
         endAt,
+        hasTime,
+        datePrecision,
         municipalityHint: null,
         rawVenueName: venueLine,
         rawAddress: addressLine,

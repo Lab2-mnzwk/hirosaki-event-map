@@ -16,7 +16,8 @@ import {
   Instagram,
   Navigation,
 } from "lucide-react";
-import type { EventCategory, EventRecord, MunicipalityCode, SourceTrustTier } from "@/types/domain";
+import type { PublicEvent } from "@/lib/public-event";
+import type { EventCategory, MunicipalityCode, SourceTrustTier } from "@/types/domain";
 import {
   CATEGORY_LABELS,
   MUNICIPALITY_MAP,
@@ -59,7 +60,7 @@ export function EventExplorer() {
 }
 
 function Explorer({ today }: { today: string }) {
-  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [events, setEvents] = useState<PublicEvent[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedMunis, setSelectedMunis] = useState<MunicipalityCode[]>([]);
@@ -103,7 +104,7 @@ function Explorer({ today }: { today: string }) {
         cache: "no-store", signal: controller.signal,
       });
       if (!res.ok) throw new Error("イベントの取得に失敗");
-      const data = await res.json() as { events: EventRecord[] };
+      const data = await res.json() as { events: PublicEvent[] };
       if (!Array.isArray(data.events)) throw new Error("イベントの応答が不正");
       if (!controller.signal.aborted) setEvents(data.events);
     };
@@ -609,7 +610,7 @@ function Explorer({ today }: { today: string }) {
           )}
         </aside>
         <div className={`min-w-0 lg:col-span-8 ${view === "list" ? "hidden lg:block" : ""}`}>
-          <TimelineScrubber days={days} first={Math.max(0, first - 1)} last={Math.max(0, last - 1)} range={range}
+          <TimelineScrubber weekend={weekend} days={days} first={Math.max(0, first - 1)} last={Math.max(0, last - 1)} range={range}
             isPlaying={isPlaying} previewEnabled={previewEnabled}
             onSelectIndex={idx => selectDate(idx + 1)}
             onChangeRange={n => {

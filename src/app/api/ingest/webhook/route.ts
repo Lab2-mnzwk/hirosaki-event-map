@@ -1,29 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getDataStore } from "@/lib/data";
-import { processExternalIngestBatch } from "@/lib/pipeline/external-ingest";
-import { isSafeHttpUrl } from "@/lib/html-safety";
+import { withPublicationLock, CRAWL_BUSY_MESSAGE } from "@/lib/data";
+import { processExternalIngestBatch, externalItemSchema } from "@/lib/pipeline/external-ingest";
 import { isUsableSecret, verifyBearer } from "@/lib/auth/secrets";
-
-const itemSchema = z.object({
-  postUrl: z.string().url().refine(isSafeHttpUrl, "http/https のURLのみ指定できます").optional(),
-  authorUsername: z.string().max(60).optional(),
-  postedAt: z.string().optional(),
-  title: z.string().max(120).optional(),
-  caption: z.string().max(3000).optional(),
-  summary: z.string().max(2000).optional(),
-  mediaSummary: z.string().max(1500).optional(),
-  venueHint: z.string().max(160).optional(),
-  addressHint: z.string().max(200).optional(),
-  hashtags: z.array(z.string().max(60)).max(30).optional(),
-  minimizedMode: z.boolean().optional(),
-  visibility: z.enum(["open_public", "community_limited", "unclear"]).optional(),
-});
 
 const webhookPayloadSchema = z.object({
   sourceAgent: z.string().min(1).max(60).default("muse_ai"),
   // requireOptinHashtag / allowedOptinHashtags は送信側から変更できない（送られても無視＝スキーマで除去）
-  items: z.array(itemSchema).min(1).max(50),
+  items: z.array(externalItemSchema).min(1).max(50),
 });
 
 /** 外部AIエージェントが受け口スキーマを確認できるメタ情報エンドポイント */
@@ -35,7 +19,7 @@ export async function GET() {
     privacyDesign: {
       minimizedModeSupported: true,
       guardrailPolicy:
-        "標準タグ（#弘前周辺イベントマップ / #弘前イベントマップ 等）必須・送信側からの変更不可。Webhook経由の投稿は全件管理者レビュー後に公開。",
+        "標準タグ（#弘前周辺イベントマップ / #弘前イベントマップ）必須・送信側からの変更不可。Webhook経由の投稿は全件管理者レビュー後に公開。",
       visibilityField:
         "items[].visibility に open_public / community_limited / unclear を送ってください（元投稿の全文・画像を見た外部AIの判定）。minimizedMode では必須推奨。",
       note: "投稿者名や全文を省き、要約・開催日時・会場・元投稿URL・オプトインハッシュタグのみの最小送信に対応しています。",
@@ -82,7 +66,7 @@ export async function POST(req: NextRequest) {
     const normalizedBody = Array.isArray(body?.items) ? body : { sourceAgent: body?.sourceAgent ?? "muse_ai", items: [body] };
     const parsed = webhookPayloadSchema.parse(normalizedBody);
 
-    const { results, addedEvents } = await getDataStore().transact(async (store) => {
+    const lock = await withPublicationLock(async (store) => {
       const batch = await processExternalIngestBatch({
         store,
         sourceAgent: parsed.sourceAgent,
@@ -107,6 +91,8 @@ export async function POST(req: NextRequest) {
       }
       return batch;
     });
+    if (!lock.acquired) return NextResponse.json({ error: CRAWL_BUSY_MESSAGE }, { status: 409 });
+    const { results, addedEvents } = lock.value;
 
     return NextResponse.json({
       ok: true,

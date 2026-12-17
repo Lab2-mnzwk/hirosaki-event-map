@@ -1,8 +1,8 @@
-import type { EventRecord } from "@/types/domain";
-import { formatJstDateLabel, formatJstTime, getJstKeyFromIso } from "@/lib/date-utils";
+import type { PublicEvent } from "@/lib/public-event";
+import { formatJstDateLabel, occurrenceTime, getJstKeyFromIso } from "@/lib/date-utils";
 
 export function EventSchedule({ event, selected = [], available, onSelect }: {
-  event: EventRecord;
+  event: PublicEvent;
   selected?: string[];
   available?: string[];
   onSelect?: (date: string) => void;
@@ -15,8 +15,7 @@ export function EventSchedule({ event, selected = [], available, onSelect }: {
         const end = getJstKeyFromIso(slot.endAt ?? slot.startAt);
         const active = selected.some(key => start <= key && key <= end);
         const range = end !== start;
-        const knownTime = slot.datePrecision !== "date_only" && !slot.isAllDay;
-        const times = knownTime ? formatJstTime(slot.startAt) + "〜" + formatJstTime(slot.endAt) : "時間要確認";
+        const times = occurrenceTime(slot);
         return (
           <li key={slot.id} className={`flex items-center justify-between gap-2 py-2 ${active ? "text-emerald-800 font-semibold" : ""}`}>
             <span>

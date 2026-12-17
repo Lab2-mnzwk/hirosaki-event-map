@@ -112,6 +112,7 @@ export async function POST(req: NextRequest) {
       first.eventStatus === "scheduled" &&
       Boolean(location.municipalityCode) &&
       (location.locationSource === "master_dict" || location.locationSource === "geocoding") &&
+      first.hasTime &&
       first.confidence.overall >= 0.85 &&
       !duplicate;
 

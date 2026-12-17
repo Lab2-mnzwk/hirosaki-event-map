@@ -1,41 +1,38 @@
+import { z } from "zod";
 import type { EventRecord, RuntimeStoreData } from "@/types/domain";
-import { evaluateLayer1Policy } from "@/lib/pipeline/guardrail";
+import { evaluateLayer1Policy, STANDARD_TAGS, EXCLUSION_TAGS } from "@/lib/pipeline/guardrail";
 import { extractEventsFromText } from "@/lib/pipeline/extractor";
 import { resolveEventLocation } from "@/lib/pipeline/location";
-import { findDuplicateCandidate } from "@/lib/pipeline/dedup";
+import { findDuplicateCandidate, sameSourceEvent } from "@/lib/pipeline/dedup";
 import { MUNICIPALITY_MAP } from "@/data/municipalities";
-import { toSafeHttpUrl } from "@/lib/html-safety";
+import { toSafeHttpUrl, isSafeHttpUrl } from "@/lib/html-safety";
 
-export interface ExternalIngestItem {
-  postUrl?: string;
-  authorUsername?: string;
-  postedAt?: string;
-  title?: string;
-  caption?: string;
-  summary?: string;
-  mediaSummary?: string;
-  venueHint?: string;
-  addressHint?: string;
-  hashtags?: string[];
-  minimizedMode?: boolean;
-  /**
-   * 外部AIが元投稿（全文・画像）を見て判定した公開範囲。
-   * minimizedMode では本サーバーの Layer 2 が要約しか見られないため、外部AI側の判定を必須の手掛かりとする。
-   */
-  visibility?: "open_public" | "community_limited" | "unclear";
-}
+export const externalItemSchema = z.object({
+  postUrl: z.string().url().refine(isSafeHttpUrl, "http/https のURLのみ指定できます").optional(),
+  authorUsername: z.string().trim().max(60).optional(),
+  postedAt: z.string().optional(),
+  title: z.string().max(120).optional(),
+  caption: z.string().max(3000).optional(),
+  summary: z.string().max(2000).optional(),
+  mediaSummary: z.string().max(1500).optional(),
+  venueHint: z.string().max(160).optional(),
+  addressHint: z.string().max(200).optional(),
+  hashtags: z.array(z.string().max(60)).max(30).optional(),
+  minimizedMode: z.boolean().optional(),
+  visibility: z.enum(["open_public", "community_limited", "unclear"]).optional(),
+});
+
+export type ExternalIngestItem = z.infer<typeof externalItemSchema>;
 
 export interface ExternalIngestItemResult {
   index: number;
   postUrl: string | null;
-  status: "queued_for_review" | "auto_published" | "skipped_policy" | "excluded_private" | "out_of_area" | "not_event" | "duplicate_skipped";
+  status: "queued_for_review" | "auto_published" | "skipped_policy" | "excluded_private" | "out_of_area" | "missing_date" | "not_event" | "duplicate_skipped";
   reason: string;
   eventId?: string;
   title?: string;
 }
 
-const DEFAULT_OPTIN_HASHTAGS = ["弘前周辺イベントマップ", "弘前イベントマップ", "津軽イベントマップ", "弘前イベント掲載"];
-const DEFAULT_OPTOUT_HASHTAGS = ["フォロワー限定", "掲載不要", "身内向け", "クローズド", "常連限定"];
 
 /** CSV (1行目ヘッダー) を ExternalIngestItem[] へパース */
 export function parseCsvToExternalItems(csvText: string): ExternalIngestItem[] {
@@ -134,8 +131,6 @@ export async function processExternalIngestBatch(params: {
   items: ExternalIngestItem[];
   /** 管理者による一括取込のみ指定可（Webhook ではサーバー側で true 固定） */
   requireOptinHashtag?: boolean;
-  /** 管理者による一括取込のみ指定可（Webhook では既定タグ固定） */
-  allowedOptinHashtags?: string[];
   enableExternalGeocoding?: boolean;
   /**
    * 登録済みアクティブ主催者の投稿を自動公開するか（既定 false）。
@@ -148,29 +143,13 @@ export async function processExternalIngestBatch(params: {
 }> {
   const { store, sourceAgent, items } = params;
   const requireOptin = params.requireOptinHashtag ?? true;
-  const optinTags =
-    params.allowedOptinHashtags && params.allowedOptinHashtags.length > 0
-      ? params.allowedOptinHashtags
-      : DEFAULT_OPTIN_HASHTAGS;
 
   const results: ExternalIngestItemResult[] = [];
   const addedEvents: EventRecord[] = [];
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    // CSV/Markdown/JSON 一括取込はスキーマ検証を通らないため、ここで http/https 以外を破棄する
     const cleanUrl = toSafeHttpUrl(item.postUrl);
-
-    // 同一URLの重複取込チェック
-    if (cleanUrl && store.events.some((e) => e.primarySourceUrl === cleanUrl || e.sources.some((s) => s.url === cleanUrl))) {
-      results.push({
-        index: i,
-        postUrl: cleanUrl,
-        status: "duplicate_skipped",
-        reason: "同一投稿URLが既に登録済みのためスキップ",
-      });
-      continue;
-    }
 
     const combinedText = [
       item.title ? `【${item.title}】` : "",
@@ -223,8 +202,10 @@ export async function processExternalIngestBatch(params: {
         : requireOptin
           ? "hashtag_optin_only"
           : "all_public_with_optout",
-      optinHashtags: matchedOrg?.optinHashtags.length ? matchedOrg.optinHashtags : optinTags,
-      optoutHashtags: matchedOrg?.optoutHashtags.length ? matchedOrg.optoutHashtags : DEFAULT_OPTOUT_HASHTAGS,
+      allowUntaggedImport: !requireOptin && !matchedOrg && !item.authorUsername &&
+        !(cleanUrl && /(^|\.)instagram\.com$/i.test(new URL(cleanUrl).hostname)),
+      optinHashtags: matchedOrg?.optinHashtags ?? STANDARD_TAGS,
+      optoutHashtags: matchedOrg?.optoutHashtags ?? EXCLUSION_TAGS,
     });
 
     if (!policy.allowed) {
@@ -292,13 +273,19 @@ export async function processExternalIngestBatch(params: {
       continue;
     }
 
-    const fallbackStartAt =
-      cand.startAt ??
-      new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) + "T10:00:00+09:00";
+    if (!cand.startAt) {
+      results.push({ index: i, postUrl: cleanUrl, status: "missing_date", reason: "開催日を確認できません。本文に開催日を追記して再取込してください。" });
+      continue;
+    }
+    const startAt = cand.startAt;
+    if (cleanUrl && store.events.some(e => sameSourceEvent(e, cleanUrl, item.title ?? cand.title, startAt, loc.venueId, loc.venueName))) {
+      results.push({ index: i, postUrl: cleanUrl, status: "duplicate_skipped", reason: "同一投稿または同じ掲載元の同一イベントが登録済みです。" });
+      continue;
+    }
 
     const dup = findDuplicateCandidate({
       title: item.title ?? cand.title,
-      startAt: fallbackStartAt,
+      startAt,
       municipalityCode: loc.municipalityCode,
       venueId: loc.venueId,
       organizerId: matchedOrg?.id ?? null,
@@ -314,7 +301,7 @@ export async function processExternalIngestBatch(params: {
       cand.eventStatus === "scheduled" &&
       Boolean(loc.municipalityCode) &&
       (loc.locationSource === "master_dict" || loc.locationSource === "geocoding") &&
-      Boolean(cand.startAt) &&
+      cand.hasTime &&
       cand.confidence.overall >= 0.85 &&
       !dup;
 
@@ -361,29 +348,29 @@ export async function processExternalIngestBatch(params: {
       resolvedLat: loc.latitude ?? muni?.centerLat ?? null,
       resolvedLng: loc.longitude ?? muni?.centerLng ?? null,
       locationSource: loc.locationSource,
-      scheduleNote: cand.startAt ? null : "日時要確認（外部AI連携より仮設定）",
-      firstStartAt: fallbackStartAt,
+      scheduleNote: null,
+      firstStartAt: startAt,
       lastEndAt: cand.endAt,
       occurrences: [
         {
           id: `occ-ext-${crypto.randomUUID()}`,
-          startAt: fallbackStartAt,
+          startAt,
           endAt: cand.endAt,
-          isAllDay: false,
-          datePrecision: cand.startAt ? "exact_time" : "date_only",
+          isAllDay: !cand.hasTime,
+          datePrecision: cand.datePrecision,
         },
       ],
       primarySourceUrl: cleanUrl,
       attributionText: `外部AI連携（${sourceAgent}）経由・元投稿へ送客`,
-      sources: [
+      sources: cleanUrl ? [
         {
           sourceType: "external_ai_webhook",
           sourceRole: "primary",
           label: `${sourceAgent} 連携${item.authorUsername ? ` (@${item.authorUsername})` : "（要約連携）"}`,
-          url: cleanUrl ?? "https://www.instagram.com/",
+          url: cleanUrl,
           publishedAt: postedAtIso,
         },
-      ],
+      ] : [],
       eventStatus: cand.eventStatus,
       extractionConfidence: cand.confidence.overall,
       reviewReasons,

@@ -1,4 +1,4 @@
-import type { EventRecord } from "@/types/domain";
+import type { PublicEvent } from "@/lib/public-event";
 
 const WEEKDAYS_JA = ["日", "月", "火", "水", "木", "金", "土"];
 
@@ -53,7 +53,7 @@ export function formatJstTime(iso: string | null): string {
   return `${String(jst.getUTCHours()).padStart(2, "0")}:${String(jst.getUTCMinutes()).padStart(2, "0")}`;
 }
 
-export function isEventOnDateKey(ev: EventRecord, dateKey: string): boolean {
+export function isEventOnDateKey(ev: PublicEvent, dateKey: string): boolean {
   const dayStart = new Date(`${dateKey}T00:00:00+09:00`).getTime();
   const dayEnd = new Date(`${dateKey}T23:59:59+09:00`).getTime();
   return ev.occurrences.some((occ) => {
@@ -64,7 +64,17 @@ export function isEventOnDateKey(ev: EventRecord, dateKey: string): boolean {
 }
 
 /** 当日（予告ピンは次回）の回だけを表示する。日付検索用の仮時刻は表示しない。 */
-export function eventScheduleForDay(ev: EventRecord, selected: string) {
+export function occurrenceTime(slot: PublicEvent["occurrences"][number]) {
+  const range = slot.datePrecision === "multi_day_range";
+  if (slot.datePrecision === "date_only" || slot.isAllDay) {
+    return range ? "会期中・時間要確認" : "時間要確認";
+  }
+  const end = formatJstTime(slot.endAt);
+  // 終了時刻のない会期は日付検索用に最終日末まで保持している。
+  return formatJstTime(slot.startAt) + "〜" + (range && end === "23:59" ? "" : end);
+}
+
+export function eventScheduleForDay(ev: PublicEvent, selected: string) {
   const day = isEventOnDateKey(ev, selected)
     ? selected
     : ev.occurrences.map(o => getJstKeyFromIso(o.startAt)).filter(d => d > selected).sort()[0]
@@ -72,18 +82,13 @@ export function eventScheduleForDay(ev: EventRecord, selected: string) {
   const slots = ev.occurrences.filter(o =>
     getJstKeyFromIso(o.startAt) <= day && getJstKeyFromIso(o.endAt ?? o.startAt) >= day
   );
-  const times = slots.map(o => {
-    if (o.datePrecision === "date_only" || o.isAllDay) {
-      return o.datePrecision === "multi_day_range" ? "会期中・時間要確認" : "時間要確認";
-    }
-    return formatJstTime(o.startAt) + "〜" + formatJstTime(o.endAt);
-  });
+  const times = slots.map(occurrenceTime);
   return { day, time: [...new Set(times)].join(" / ") || "時間要確認" };
 }
 
 /** 選択日に対してイベントが「当日開催」「+1〜2日後予告」「その他」かを判定 */
 export function getEventTimelinePhase(
-  ev: EventRecord,
+  ev: PublicEvent,
   selectedDateKey: string,
   previewDays: number
 ): "active" | "upcoming" | "none" {

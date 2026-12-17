@@ -1,3 +1,4 @@
+import { toPublicEvent } from "@/lib/public-event";
 import { NextRequest, NextResponse } from "next/server";
 import { getDataStore } from "@/lib/data";
 import { MUNICIPALITIES } from "@/data/municipalities";
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
   });
 
   const events = published
-    .filter((ev) => ev.publishStatus === "published")
+    .filter((ev) => ev.publishStatus === "published" && ev.visibilityScope === "open_public" && !ev.scheduleNote?.includes("仮設定"))
     .filter((ev) => {
       if (muniFilter && muniFilter.length > 0 && (!ev.municipalityCode || !muniFilter.includes(ev.municipalityCode))) {
         return false;
@@ -67,7 +68,7 @@ export async function GET(req: NextRequest) {
     {
       municipalities: MUNICIPALITIES,
       total: events.length,
-      events,
+      events: events.map(toPublicEvent),
     },
     {
       headers: {

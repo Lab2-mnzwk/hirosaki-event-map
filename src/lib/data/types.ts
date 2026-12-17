@@ -45,7 +45,7 @@ export interface DataStore {
    * Supabase 版は変更された「列」だけを1トランザクションで反映するため、
    * 長時間の巡回中に管理者が行った公開状態の変更を巡回結果で上書きしない。
    */
-  transact<T>(fn: (store: RuntimeStoreData) => Promise<T> | T): Promise<T>;
+  transact<T>(fn: (store: RuntimeStoreData) => Promise<T> | T, onlyOrganizerId?: string): Promise<T>;
 
   /**
    * 名前付きロックを取れた場合だけ fn を実行する（巡回の同時実行防止）。

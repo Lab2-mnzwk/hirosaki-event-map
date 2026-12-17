@@ -22,10 +22,10 @@ const submissionSchema = z.object({
     "festival",
     "other",
   ]),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/),
-  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal("")),
+  date: z.string().date(),
+  endDate: z.string().date().optional().or(z.literal("")),
+  startTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+  endTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional().or(z.literal("")),
   municipalityCode: z.enum([
     "hirosaki",
     "kuroishi",
@@ -73,6 +73,12 @@ export async function POST(req: NextRequest) {
     }
 
     const isMultiDay = Boolean(endDate && endDate > parsed.date);
+    if (!isMultiDay && parsed.endTime && parsed.endTime <= parsed.startTime) {
+      return NextResponse.json({ error: "終了時刻は開始時刻より後にしてください。日をまたぐ場合は終了日も指定してください。" }, { status: 400 });
+    }
+    if (parsed.venueId && matchedVenue?.municipalityCode !== parsed.municipalityCode) {
+      return NextResponse.json({ error: "市町村と会場の組み合わせを確認してください。" }, { status: 400 });
+    }
     const startAt = `${parsed.date}T${parsed.startTime}:00+09:00`;
     const endAt = isMultiDay
       ? `${endDate}T${parsed.endTime || "23:59"}:00+09:00`
@@ -117,15 +123,15 @@ export async function POST(req: NextRequest) {
       ],
       primarySourceUrl: parsed.sourceUrl || null,
       attributionText: `単発イベント投稿フォーム（${parsed.organizerName.trim()}）`,
-      sources: [
+      sources: parsed.sourceUrl ? [
         {
           sourceType: "manual_form",
           sourceRole: "manual",
           label: "単発イベント投稿フォーム",
-          url: parsed.sourceUrl || "https://www.instagram.com/",
+          url: parsed.sourceUrl,
           publishedAt: new Date().toISOString(),
         },
-      ],
+      ] : [],
       eventStatus: "scheduled",
       extractionConfidence: 0.9,
       reviewReasons: ["単発手動投稿のため公開前確認キューへ登録"],

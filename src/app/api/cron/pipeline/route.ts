@@ -4,7 +4,7 @@ import { fetchBusinessDiscoveryMedia } from "@/lib/pipeline/instagram";
 import { evaluateLayer1Policy } from "@/lib/pipeline/guardrail";
 import { extractEventsFromText } from "@/lib/pipeline/extractor";
 import { resolveEventLocation } from "@/lib/pipeline/location";
-import { findDuplicateCandidate } from "@/lib/pipeline/dedup";
+import { findDuplicateCandidate, sameSourceEvent } from "@/lib/pipeline/dedup";
 import { crawlWideAreaOfficial } from "@/lib/pipeline/official-crawler";
 import { isUsableSecret, verifyBearer } from "@/lib/auth/secrets";
 import { isAdminRequest } from "@/lib/auth/admin-session";
@@ -46,6 +46,8 @@ export async function GET(req: NextRequest) {
 
   let processed = 0;
   let failed = 0;
+  let officialFailed = false;
+  const runStatus = () => officialFailed || (failed > 0 && !processed) ? "failed" : failed ? "partial_error" : "succeeded";
   const logs: string[] = [];
 
   const dataStore = getDataStore();
@@ -59,6 +61,10 @@ export async function GET(req: NextRequest) {
             deadlineAt: startedMs + OFFICIAL_CRAWL_BUDGET_MS,
           });
           processed += officialSummary.pagesVisited;
+          const errors = Object.values(officialSummary.perMunicipality).reduce((n, area) => n + area.errors, 0);
+          officialFailed = officialSummary.pagesVisited === 0;
+          failed += Math.max(errors, officialFailed || officialSummary.timedOut ? 1 : 0);
+          if (errors || officialFailed) logs.push(`公的巡回の取得エラー ${errors}件（成功 ${officialSummary.pagesVisited}ページ）`);
           logs.push(
             `公的実巡回（${officialSummary.municipalitiesCrawled.length}市町村）: ${officialSummary.pagesVisited}ページ解析 → ${officialSummary.eventsUpserted}件反映` +
               (officialSummary.timedOut
@@ -66,6 +72,7 @@ export async function GET(req: NextRequest) {
                 : "")
           );
         } catch (err) {
+          officialFailed = true;
           failed++;
           logs.push(`公的実巡回エラー: ${(err as Error).message}`);
         }
@@ -108,15 +115,7 @@ export async function GET(req: NextRequest) {
               const safePermalink = toSafeHttpUrl(item.permalink);
               const stableId = `evt-ig-${item.id}`;
               // 既存イベントは管理者判断を尊重するため、すでに取り込み済みならスキップ
-              if (
-                store.events.some(
-                  (e) =>
-                    e.id === stableId ||
-                    (safePermalink && (e.primarySourceUrl === safePermalink || e.sources.some((s) => s.url === safePermalink)))
-                )
-              ) {
-                continue;
-              }
+              if (store.events.some(e => e.id === stableId)) continue;
 
               const extraction = await extractEventsFromText({
                 text: caption,
@@ -141,9 +140,13 @@ export async function GET(req: NextRequest) {
                 continue;
               }
 
-              const startAt =
-                cand.startAt ??
-                `${new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)}T10:00:00+09:00`;
+              const startAt = cand.startAt;
+              if (!startAt) {
+                skipped++;
+                logs.push("開催日未確定のため登録を保留。日付追記後の巡回で再判定します。");
+                continue;
+              }
+              if (safePermalink && store.events.some(e => sameSourceEvent(e, safePermalink, cand.title, startAt, loc.venueId, loc.venueName))) continue;
               const dup = findDuplicateCandidate({
                 title: cand.title,
                 startAt,
@@ -159,7 +162,7 @@ export async function GET(req: NextRequest) {
                 cand.eventStatus === "scheduled" &&
                 Boolean(loc.municipalityCode) &&
                 (loc.locationSource === "master_dict" || loc.locationSource === "geocoding") &&
-                Boolean(cand.startAt) &&
+                cand.hasTime &&
                 cand.confidence.overall >= 0.85 &&
                 !dup;
 
@@ -189,7 +192,7 @@ export async function GET(req: NextRequest) {
                 resolvedLat: loc.latitude ?? muni?.centerLat ?? null,
                 resolvedLng: loc.longitude ?? muni?.centerLng ?? null,
                 locationSource: loc.locationSource,
-                scheduleNote: cand.startAt ? null : "日時要確認（Instagram投稿より仮設定）",
+                scheduleNote: null,
                 firstStartAt: startAt,
                 lastEndAt: cand.endAt,
                 occurrences: [
@@ -197,21 +200,21 @@ export async function GET(req: NextRequest) {
                     id: `occ-${stableId}`,
                     startAt,
                     endAt: cand.endAt,
-                    isAllDay: false,
-                    datePrecision: cand.startAt ? "exact_time" : "date_only",
+                    isAllDay: !cand.hasTime,
+                    datePrecision: cand.datePrecision,
                   },
                 ],
                 primarySourceUrl: safePermalink,
                 attributionText: `Instagram連携登録（@${org.igUsername}）`,
-                sources: [
+                sources: safePermalink ? [
                   {
                     sourceType: "instagram_api",
                     sourceRole: "primary",
                     label: `Instagram @${org.igUsername}`,
-                    url: safePermalink ?? "https://www.instagram.com/",
+                    url: safePermalink,
                     publishedAt: item.timestamp || new Date().toISOString(),
                   },
-                ],
+                ] : [],
                 eventStatus: cand.eventStatus,
                 extractionConfidence: cand.confidence.overall,
                 reviewReasons,
@@ -253,7 +256,7 @@ export async function GET(req: NextRequest) {
         jobName: scope === "instagram" ? "instagram_only_sync" : "daily_unified_pipeline",
         startedAt,
         finishedAt,
-        status: failed === 0 ? "succeeded" : "partial_error",
+        status: runStatus(),
         itemsProcessed: processed,
         itemsFailed: failed,
         summary: logs.join(" | "),
@@ -271,10 +274,11 @@ export async function GET(req: NextRequest) {
   }
 
   return NextResponse.json({
-    ok: true,
+    ok: runStatus() !== "failed",
+    status: runStatus(),
     mode: hasIgCredentials ? "live" : "dry_run",
     processed,
     failed,
     logs,
-  });
+  }, { status: runStatus() === "failed" ? 502 : 200 });
 }

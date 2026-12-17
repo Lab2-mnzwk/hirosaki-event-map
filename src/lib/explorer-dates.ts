@@ -1,4 +1,4 @@
-import type { EventRecord } from "@/types/domain";
+import type { PublicEvent } from "@/lib/public-event";
 import { addDaysToKey, eventScheduleForDay, formatJstDateLabel, getJstKeyFromIso, isEventOnDateKey } from "./date-utils";
 
 export const RANGES = [14, 30, 60] as const;
@@ -15,7 +15,7 @@ export function compactDay(key: string) {
   return short + "(" + weekday + ")";
 }
 
-export function buildCalendar(keys: string[], events: EventRecord[]) {
+export function buildCalendar(keys: string[], events: PublicEvent[]) {
   return keys.map(key => {
     const matches = events.filter(ev => isEventOnDateKey(ev, key));
     const official = matches.filter(ev => ev.sourceTrustTier === "official").length;
@@ -26,7 +26,7 @@ export function buildCalendar(keys: string[], events: EventRecord[]) {
 
 export type CalendarDay = ReturnType<typeof buildCalendar>[number];
 
-export function selectionEvents(days: CalendarDay[]): EventRecord[] {
+export function selectionEvents(days: CalendarDay[]): PublicEvent[] {
   return [...new Set(days.flatMap(day => day.events))];
 }
 
@@ -42,7 +42,7 @@ export function rangeForDay(range: TimelineRange, index: number): TimelineRange 
   return RANGES.find(days => days >= range && days >= index) ?? 60;
 }
 
-export function scheduleText(event: EventRecord, day: string, weekend: boolean) {
+export function scheduleText(event: PublicEvent, day: string, weekend: boolean) {
   if (weekend) {
     return [day, addDaysToKey(day, 1)]
       .filter(key => isEventOnDateKey(event, key))
@@ -54,7 +54,7 @@ export function scheduleText(event: EventRecord, day: string, weekend: boolean) 
 }
 
 /** 会期は連続した日程だけに付ける。複数公演の間を開催扱いにしない。 */
-export function scheduleBadge(ev: EventRecord, first: string, last: string, today: string) {
+export function scheduleBadge(ev: PublicEvent, first: string, last: string, today: string) {
   for (const slot of ev.occurrences) {
     if (slot.datePrecision !== "multi_day_range" || !slot.endAt) continue;
     const start = getJstKeyFromIso(slot.startAt);

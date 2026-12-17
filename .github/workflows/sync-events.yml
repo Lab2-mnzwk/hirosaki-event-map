@@ -29,13 +29,16 @@ jobs:
             --max-time 90 \
             "${BASE_URL}/api/cron/pipeline")
           echo "HTTP Status: ${HTTP_CODE}"
-          cat response.json
-          echo ""
           if [ "${HTTP_CODE}" -eq 409 ]; then
-            echo "別の巡回が実行中のためスキップしました（次回の定期実行で再試行されます）"
+            echo "巡回または管理操作が実行中のためスキップしました（次回の定期実行で再試行されます）"
             exit 0
           fi
           if [ "${HTTP_CODE}" -ne 200 ]; then
             echo "Pipeline trigger failed with status ${HTTP_CODE}"
             exit 1
+          fi
+          jq -e '.ok == true' response.json > /dev/null
+          jq '{status,processed,failed}' response.json
+          if jq -e '.failed > 0' response.json > /dev/null; then
+            echo "::warning::巡回に一部失敗または時間切れがあります。管理画面の実行履歴をご確認ください。"
           fi

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getDataStore } from "@/lib/data";
+import { withPublicationLock, CRAWL_BUSY_MESSAGE } from "@/lib/data";
 import { requireAdmin } from "@/lib/auth/admin-session";
 import {
+  externalItemSchema,
   parseCsvToExternalItems,
   parseMarkdownToExternalItems,
   processExternalIngestBatch,
@@ -54,7 +55,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { results, addedEvents } = await getDataStore().transact(async (store) => {
+    items = z.array(externalItemSchema).parse(items);
+    const lock = await withPublicationLock(async (store) => {
       const batch = await processExternalIngestBatch({
         store,
         sourceAgent: parsed.sourceAgent,
@@ -77,6 +79,8 @@ export async function POST(req: NextRequest) {
       }
       return batch;
     });
+    if (!lock.acquired) return NextResponse.json({ error: CRAWL_BUSY_MESSAGE }, { status: 409 });
+    const { results, addedEvents } = lock.value;
 
     return NextResponse.json({
       ok: true,

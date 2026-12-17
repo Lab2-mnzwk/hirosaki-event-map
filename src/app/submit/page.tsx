@@ -15,8 +15,8 @@ export default function SubmitEventPage() {
   const [category, setCategory] = useState<EventCategory>("marche");
   const [date, setDate] = useState(getTodayJstKey());
   const [endDate, setEndDate] = useState("");
-  const [startTime, setStartTime] = useState("10:00");
-  const [endTime, setEndTime] = useState("15:00");
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
   const [municipalityCode, setMunicipalityCode] = useState<MunicipalityCode>("hirosaki");
   const [venueId, setVenueId] = useState("");
   const [customVenueName, setCustomVenueName] = useState("");
@@ -62,9 +62,9 @@ export default function SubmitEventPage() {
         if (d.title) setTitle(d.title);
         if (d.summary) setSummary(d.summary);
         if (d.category) setCategory(d.category);
-        if (d.date) setDate(d.date);
+        setDate(d.date ?? "");
         setEndDate(d.endDate ?? "");
-        if (d.startTime) setStartTime(d.startTime);
+        setStartTime(d.startTime ?? "");
         setEndTime(d.endTime ?? "");
         if (d.municipalityCode) setMunicipalityCode(d.municipalityCode);
         setVenueId(d.venueId ?? "");

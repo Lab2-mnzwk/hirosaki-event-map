@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
-import type { EventRecord, MunicipalityCode } from "@/types/domain";
+import type { PublicEvent } from "@/lib/public-event";
+import type { MunicipalityCode } from "@/types/domain";
 import { MUNICIPALITIES, MUNICIPALITY_MAP, CATEGORY_LABELS } from "@/data/municipalities";
 import { getEventTimelinePhase } from "@/lib/date-utils";
 import { scheduleText } from "@/lib/explorer-dates";
@@ -11,12 +12,12 @@ import { escapeHtml } from "@/lib/html-safety";
 import { isApproximateLocation } from "@/lib/location-display";
 
 interface TsugaruTimelineMapProps {
-  events: EventRecord[];
+  events: PublicEvent[];
   selectedDateKey: string;
   weekend: boolean;
   visible: boolean;
   playing: boolean;
-  activeEvents: EventRecord[];
+  activeEvents: PublicEvent[];
   previewDays: number;
   selectedEventId: string | null;
   focusMunicipality: MunicipalityCode | null;
@@ -25,7 +26,7 @@ interface TsugaruTimelineMapProps {
 
 type TileStyle = "bright" | "basic" | "gsi";
 
-function isInstagramEvent(ev: EventRecord): boolean {
+function isInstagramEvent(ev: PublicEvent): boolean {
   if (ev.sourceTrustTier === "official") return false;
   return (
     ev.sourceTrustTier === "verified_organizer" ||
@@ -40,7 +41,7 @@ function isInstagramEvent(ev: EventRecord): boolean {
 }
 
 /** Googleマップ風のティアドロップピン（開催中）および予告ドット（+2日先） */
-function buildPinIcon(ev: EventRecord, phase: "active" | "upcoming", isSelected: boolean): L.DivIcon {
+function buildPinIcon(ev: PublicEvent, phase: "active" | "upcoming", isSelected: boolean): L.DivIcon {
   const isOfficial = ev.sourceTrustTier === "official";
   const isInstagram = isInstagramEvent(ev);
   const isDisrupted = ev.eventStatus !== "scheduled";
@@ -292,7 +293,7 @@ export default function TsugaruTimelineMap({
     if (!visible) return;
     // 同じ座標のピンを重ねると最上面しか押せないため、選択肢を1か所にまとめる。
     const active = new Set(activeEvents);
-    const groups = new Map<string, EventRecord[]>();
+    const groups = new Map<string, PublicEvent[]>();
     for (const ev of events) {
       if (ev.resolvedLat == null || ev.resolvedLng == null) continue;
       if (!active.has(ev) && (!previewDays || getEventTimelinePhase(ev, selectedDateKey, previewDays) !== "upcoming")) continue;

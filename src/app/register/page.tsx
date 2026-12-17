@@ -12,7 +12,6 @@ export default function RegisterOrganizerPage() {
   const [igUsername, setIgUsername] = useState("");
   const [igAccountType, setIgAccountType] = useState<IgAccountType>("BUSINESS");
   const igCollectionMode: IgCollectionMode = "hashtag_optin_only";
-  const [optinTags, setOptinTags] = useState("弘前周辺イベントマップ, 弘前イベントマップ");
   const [optoutTags, setOptoutTags] = useState("フォロワー限定, 掲載不要, 身内向け, クローズド");
   const [copiedGuide, setCopiedGuide] = useState(false);
   const [selectedMunis, setSelectedMunis] = useState<MunicipalityCode[]>(["hirosaki"]);
@@ -57,7 +56,6 @@ export default function RegisterOrganizerPage() {
           igUsername: igUsername || null,
           igAccountType,
           igCollectionMode,
-          optinHashtags: optinTags.split(/[,、\s]+/).filter(Boolean),
           optoutHashtags: optoutTags.split(/[,、\s]+/).filter(Boolean),
           primaryMunicipalities: selectedMunis,
           defaultVenueId: defaultVenueId || null,
@@ -87,7 +85,7 @@ export default function RegisterOrganizerPage() {
       <div className="space-y-2.5">
         <h1 className="text-2xl font-bold text-[#162a42]">Instagramでイベントを掲載</h1>
         <p className="text-sm text-slate-600 leading-relaxed">
-          お店や団体で継続的にイベント告知する方向けの登録です。承認後、Instagramの投稿に指定ハッシュタグを付けるだけで地図へ自動掲載されます。
+          お店や団体で継続的にイベント告知する方向けの登録です。承認後、Instagramの投稿に指定ハッシュタグを付けると、内容に応じて自動掲載または運営の確認に進みます。
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Link href="/submit" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-[#af3a24] underline underline-offset-4">
@@ -274,18 +272,9 @@ export default function RegisterOrganizerPage() {
             </p>
             <details className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
               <summary className="cursor-pointer text-xs font-semibold text-slate-600">
-                詳細設定（掲載タグ・除外タグをカスタマイズする場合）
+                詳細設定（除外タグの追加）
               </summary>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-semibold text-slate-600">掲載対象にするタグ（カンマ区切り）</span>
-                  <input
-                    type="text"
-                    value={optinTags}
-                    onChange={(e) => setOptinTags(e.target.value)}
-                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                  />
-                </label>
                 <label className="block space-y-1">
                   <span className="text-[11px] font-semibold text-slate-600">除外するタグ（最優先でスキップ）</span>
                   <input

@@ -59,7 +59,9 @@ export async function POST(req: NextRequest) {
 
     const date = first.startAt ? first.startAt.slice(0, 10) : "";
     const endDate = first.endAt && first.endAt.slice(0, 10) > date ? first.endAt.slice(0, 10) : "";
-    const startTime = first.startAt ? first.startAt.slice(11, 16) : "";
+    if (!date) warnings.push("開催日を入力してください。");
+    if (!first.hasTime) warnings.push("開始時刻を入力してください。");
+    const startTime = first.hasTime && first.startAt ? first.startAt.slice(11, 16) : "";
     const rawEndTime = first.endAt ? first.endAt.slice(11, 16) : "";
     const endTime = rawEndTime && rawEndTime !== "23:59" ? rawEndTime : "";
 

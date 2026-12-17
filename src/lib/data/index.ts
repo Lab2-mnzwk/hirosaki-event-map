@@ -1,3 +1,4 @@
+import type { RuntimeStoreData } from "@/types/domain";
 import type { DataBackend, DataStore } from "@/lib/data/types";
 import { jsonDataStore } from "@/lib/data/json-store";
 import { supabaseDataStore } from "@/lib/data/supabase-store";
@@ -25,4 +26,10 @@ export function getDataStore(): DataStore {
  */
 export const CRAWL_JOB_LOCK = "crawl_pipeline";
 export const CRAWL_JOB_LOCK_TTL_MS = 120_000;
-export const CRAWL_BUSY_MESSAGE = "別の巡回が実行中です。完了まで1〜2分待ってから再実行してください。";
+export const CRAWL_BUSY_MESSAGE = "巡回または更新処理が実行中です。完了まで1〜2分待ってから再実行してください。";
+
+// 巡回と同じロックの取得後にスナップショットを読む。停止と公開・取込を直列化する。
+export function withPublicationLock<T>(fn: (store: RuntimeStoreData) => Promise<T> | T, onlyOrganizerId?: string) {
+  const db = getDataStore();
+  return db.withJobLock(CRAWL_JOB_LOCK, CRAWL_JOB_LOCK_TTL_MS, () => db.transact(fn, onlyOrganizerId));
+}

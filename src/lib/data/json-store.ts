@@ -21,7 +21,9 @@ export const jsonDataStore: DataStore = {
 
   async listPublishedEvents() {
     // 期間の重なり判定は呼び出し側（開催日程単位）で行う
-    return readStore().events.filter((e) => e.publishStatus === "published");
+    const { events, organizers } = readStore();
+    const active = new Set(organizers.filter(o => o.status === "active").map(o => o.id));
+    return events.filter(e => e.publishStatus === "published" && (!e.organizerId || active.has(e.organizerId)));
   },
 
   async listVenues() {
