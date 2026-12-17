@@ -3,6 +3,13 @@ import { CRAWL_BUSY_MESSAGE, CRAWL_JOB_LOCK, CRAWL_JOB_LOCK_TTL_MS, getDataStore
 import { fetchBusinessDiscoveryMedia } from "@/lib/pipeline/instagram";
 import { evaluateLayer1Policy } from "@/lib/pipeline/guardrail";
 import { extractEventsFromText } from "@/lib/pipeline/extractor";
+import {
+  extractEventFromInstagramImages,
+  getGeminiImageMaxPerRun,
+  isGeminiImageFallbackEnabled,
+  mergeTextAndImageCandidate,
+  shouldRunImageFallback,
+} from "@/lib/pipeline/gemini-image-extractor";
 import { resolveEventLocation } from "@/lib/pipeline/location";
 import { findDuplicateCandidate, sameSourceEvent } from "@/lib/pipeline/dedup";
 import { crawlWideAreaOfficial } from "@/lib/pipeline/official-crawler";
@@ -80,6 +87,10 @@ export async function GET(req: NextRequest) {
 
       // 2. オプトイン登録主催者 Instagram Business Discovery 巡回 → 抽出 → 保存
       if (hasIgCredentials) {
+        const imageFallbackEnabled = isGeminiImageFallbackEnabled();
+        const maxImageAnalysesPerRun = getGeminiImageMaxPerRun();
+        let imageAnalysesUsed = 0;
+
         const activeOrganizers = store.organizers
           .filter((o) => o.status === "active" && o.igUsername && o.igCollectionMode !== "manual_only")
           .sort((a, b) => (a.lastFetchedAt ?? "").localeCompare(b.lastFetchedAt ?? ""))
@@ -97,6 +108,7 @@ export async function GET(req: NextRequest) {
             let passed = 0;
             let skipped = 0;
             let saved = 0;
+            let imageEnriched = 0;
 
             for (const item of res.media) {
               const caption = item.caption ?? "";
@@ -122,12 +134,18 @@ export async function GET(req: NextRequest) {
                 postedAtIso: item.timestamp || new Date().toISOString(),
                 organizerName: org.displayName,
               });
-              const cand = extraction.events[0];
+              if (
+                extraction.postClassification === "past_event_recap" ||
+                extraction.postClassification === "regular_business_or_daily"
+              ) {
+                continue;
+              }
+              let cand = extraction.events[0];
               if (!cand || cand.visibilityScope === "community_limited") {
                 continue;
               }
 
-              const loc = await resolveEventLocation({
+              let loc = await resolveEventLocation({
                 rawText: caption,
                 rawVenueName: cand.rawVenueName,
                 rawAddress: cand.rawAddress,
@@ -138,6 +156,61 @@ export async function GET(req: NextRequest) {
               });
               if (loc.status === "out_of_area") {
                 continue;
+              }
+
+              // フォールバック：本文のみで日時または会場が不足している新規投稿のみ、チラシ画像を Gemini で解析
+              let usedImageFallback = false;
+              if (
+                imageFallbackEnabled &&
+                imageAnalysesUsed < maxImageAnalysesPerRun &&
+                Date.now() - startedMs <= TOTAL_WORK_BUDGET_MS - 12_000 &&
+                shouldRunImageFallback({ candidate: cand, location: loc })
+              ) {
+                imageAnalysesUsed++;
+                try {
+                  const imgResult = await extractEventFromInstagramImages({
+                    item,
+                    caption,
+                    postedAtIso: item.timestamp || new Date().toISOString(),
+                    organizerName: org.displayName,
+                  });
+                  if (imgResult) {
+                    if (!imgResult.isEventAnnouncement || imgResult.visibilityScope === "community_limited") {
+                      skipped++;
+                      continue;
+                    }
+                    cand = mergeTextAndImageCandidate({
+                      textCandidate: cand,
+                      imageResult: imgResult,
+                      organizerName: org.displayName,
+                    });
+                    usedImageFallback = true;
+                    imageEnriched++;
+
+                    const enrichedLocationText = [
+                      caption,
+                      imgResult.rawMunicipalityText ?? "",
+                      imgResult.rawVenueName ?? "",
+                      imgResult.rawAddress ?? "",
+                      imgResult.extractedTextSnippet ?? "",
+                    ].join("\n");
+                    loc = await resolveEventLocation({
+                      rawText: enrichedLocationText,
+                      rawVenueName: cand.rawVenueName,
+                      rawAddress: cand.rawAddress,
+                      hintedMunicipality: cand.municipalityHint,
+                      venues: store.venues,
+                      defaultVenueId: org.defaultVenueId,
+                      enableExternalGeocoding: false,
+                    });
+                    if (loc.status === "out_of_area") {
+                      skipped++;
+                      continue;
+                    }
+                  }
+                } catch (imgErr) {
+                  logs.push(`@${org.igUsername} 画像解析スキップ: ${(imgErr as Error).message}`);
+                }
               }
 
               const startAt = cand.startAt;
@@ -158,6 +231,7 @@ export async function GET(req: NextRequest) {
 
               const muni = loc.municipalityCode ? MUNICIPALITY_MAP[loc.municipalityCode] : null;
               const canAutoPublish =
+                !usedImageFallback &&
                 cand.visibilityScope === "open_public" &&
                 cand.eventStatus === "scheduled" &&
                 Boolean(loc.municipalityCode) &&
@@ -231,7 +305,7 @@ export async function GET(req: NextRequest) {
             org.consecutiveErrors = 0;
             processed++;
             logs.push(
-              `@${org.igUsername}: 取得${res.media.length}件（タグ通過${passed} / スキップ${skipped} / 新規登録${saved} / BUC ${res.bucUsagePercent}%）`
+              `@${org.igUsername}: 取得${res.media.length}件（タグ通過${passed} / スキップ${skipped} / 新規登録${saved}${imageEnriched > 0 ? ` / 画像補完${imageEnriched}` : ""} / BUC ${res.bucUsagePercent}%）`
             );
             if (res.bucUsagePercent >= 70) {
               logs.push("BUC使用率70%超過のため残りアカウントを次回へ繰越");
