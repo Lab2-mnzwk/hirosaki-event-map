@@ -11,9 +11,16 @@ const notoSansJp = Noto_Sans_JP({
 });
 
 export const metadata: Metadata = {
-  title: "弘前・周辺9市町村 イベントマップ｜弘前市＋隣接8市町村の時系列イベント情報",
+  title: "弘前・周辺9市町村 イベントマップ",
   description:
-    "弘前市および隣接8市町村（黒石市・平川市・つがる市・大鰐町・藤崎町・板柳町・鶴田町・西目屋村）の自治体・公的イベントと地域・民間イベントを、地図上の時系列フローで一覧できる広域イベントマップ。",
+    "弘前市および隣接8市町村（黒石市・平川市・つがる市・大鰐町・藤崎町・板柳町・鶴田町・西目屋村）の自治体・公的イベントと地域・民間イベントを、地図と時系列で一覧できるイベントマップ。",
+  openGraph: {
+    title: "弘前・周辺9市町村 イベントマップ",
+    description:
+      "弘前市と隣接8市町村のイベントを、地図とカレンダーで探せる広域イベントマップ（公的情報＋地域イベント）。",
+    type: "website",
+    locale: "ja_JP",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

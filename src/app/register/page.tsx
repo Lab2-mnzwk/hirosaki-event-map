@@ -89,9 +89,14 @@ export default function RegisterOrganizerPage() {
         <p className="text-sm text-slate-600 leading-relaxed">
           お店や団体で継続的にイベント告知する方向けの登録です。承認後、Instagramの投稿に指定ハッシュタグを付けるだけで地図へ自動掲載されます。
         </p>
-        <Link href="/submit" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-[#af3a24] underline underline-offset-4">
-          今回だけの掲載・個人アカウントの方はこちら（投稿フォーム） <ArrowRight size={16} />
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Link href="/submit" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-[#af3a24] underline underline-offset-4">
+            今回だけの掲載・個人アカウントの方はこちら（投稿フォーム） <ArrowRight size={16} />
+          </Link>
+          <Link href="/guide" className="inline-flex min-h-10 items-center gap-1.5 text-xs font-bold text-slate-600 underline underline-offset-4 hover:text-[#162a42]">
+            スライドで詳しい手順・注意点を見る <ArrowRight size={14} />
+          </Link>
+        </div>
       </div>
       <div className="rounded-2xl p-4 bg-emerald-50 text-emerald-950 space-y-2 border border-emerald-200">
         <div className="flex flex-wrap items-center justify-between gap-2">

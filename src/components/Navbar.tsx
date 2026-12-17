@@ -3,10 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MapPin, UserPlus, CalendarPlus, ShieldCheck, Menu, X } from "lucide-react";
+import { MapPin, UserPlus, CalendarPlus, ShieldCheck, BookOpen, Menu, X } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/", label: "地図で探す", icon: MapPin },
+  { href: "/guide", label: "使い方", icon: BookOpen },
   { href: "/register", label: "Instagramで掲載", icon: UserPlus },
   { href: "/submit", label: "イベントを投稿", icon: CalendarPlus },
   { href: "/admin", label: "管理者用", icon: ShieldCheck },
