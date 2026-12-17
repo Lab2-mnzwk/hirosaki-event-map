@@ -15,6 +15,7 @@ import {
   PlayCircle,
   Building2,
   Instagram,
+  ExternalLink,
 } from "lucide-react";
 import type {
   CronRunRecord,
@@ -26,6 +27,23 @@ import type {
 } from "@/types/domain";
 import { MUNICIPALITY_MAP } from "@/data/municipalities";
 import { formatJstDateLabel, getJstKeyFromIso } from "@/lib/date-utils";
+import { toSafeHttpUrl } from "@/lib/html-safety";
+
+function getSafeSourceLinks(ev: EventRecord): Array<{ label: string; url: string }> {
+  const seen = new Set<string>();
+  const links: Array<{ label: string; url: string }> = [];
+  const primarySafe = toSafeHttpUrl(ev.primarySourceUrl);
+  for (const s of ev.sources ?? []) {
+    const safe = toSafeHttpUrl(s.url);
+    if (!safe || seen.has(safe)) continue;
+    seen.add(safe);
+    links.push({ label: s.label || "参考元ページ", url: safe });
+  }
+  if (primarySafe && !seen.has(primarySafe)) {
+    links.unshift({ label: ev.attributionText || "参考元ページ", url: primarySafe });
+  }
+  return links;
+}
 
 /** 管理API呼び出し：セッション切れ（401）ならログイン画面へ戻す */
 async function adminFetch(input: string, init?: RequestInit): Promise<Response> {
@@ -427,7 +445,9 @@ export default function AdminDashboardPage() {
                   公開中のイベントはありません。
                 </div>
               ) : (
-                (overview?.publishedEvents ?? []).map((ev) => (
+                (overview?.publishedEvents ?? []).map((ev) => {
+                  const sourceLinks = getSafeSourceLinks(ev);
+                  return (
                   <div
                     key={ev.id}
                     className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3"
@@ -448,6 +468,22 @@ export default function AdminDashboardPage() {
                       <div className="text-xs text-slate-500 break-words">
                         {ev.venueName} ／ {ev.organizerName}
                       </div>
+                      {sourceLinks.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
+                          {sourceLinks.map((src) => (
+                            <a
+                              key={src.url}
+                              href={src.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 hover:text-sky-900 underline underline-offset-2 break-all"
+                            >
+                              <ExternalLink className="w-3 h-3 shrink-0" />
+                              <span>{src.label}</span>
+                            </a>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -458,7 +494,8 @@ export default function AdminDashboardPage() {
                       非公開（アーカイブ）
                     </button>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           ) : !overview || overview.reviewQueue.length === 0 ? (
@@ -466,13 +503,15 @@ export default function AdminDashboardPage() {
               現在レビュー待ちのイベントはありません。
             </div>
           ) : (
-            overview.reviewQueue.map((ev) => (
+            overview.reviewQueue.map((ev) => {
+              const sourceLinks = getSafeSourceLinks(ev);
+              return (
               <div
                 key={ev.id}
                 className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5 mb-1">
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
                         要確認 (確度 {Math.round(ev.extractionConfidence * 100)}%)
@@ -493,12 +532,46 @@ export default function AdminDashboardPage() {
                         位置根拠: {ev.locationSource}
                       </span>
                     </div>
-                    <h2 className="text-base font-bold text-[#162a42]">{ev.title}</h2>
+                    <h2 className="text-base font-bold text-[#162a42] break-words">{ev.title}</h2>
                     <div className="text-xs text-slate-500">
                       {ev.organizerName} ／ {formatJstDateLabel(getJstKeyFromIso(ev.firstStartAt)).full} ／ {ev.venueName}
                     </div>
                   </div>
+                  {sourceLinks[0] && (
+                    <a
+                      href={sourceLinks[0].url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-900 text-xs font-bold shrink-0 transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>参考元を確認</span>
+                    </a>
+                  )}
                 </div>
+
+                {sourceLinks.length > 0 ? (
+                  <div className="flex flex-col gap-1 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs">
+                    <span className="text-[11px] font-bold text-slate-500">参考元情報</span>
+                    {sourceLinks.map((src) => (
+                      <a
+                        key={src.url}
+                        href={src.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-start gap-1.5 text-sky-800 hover:text-sky-950 underline underline-offset-2 break-all"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        <span>
+                          <strong className="font-semibold">{src.label}</strong>
+                          <span className="ml-1.5 text-[11px] text-slate-500 no-underline">{src.url}</span>
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-slate-400">※ 参考元URLは登録されていません</div>
+                )}
 
                 <p className="text-xs text-slate-700 bg-[#faf9f6] p-3 rounded-xl border border-slate-200/70">
                   {ev.summary}
@@ -550,7 +623,8 @@ export default function AdminDashboardPage() {
                   </button>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       )}
