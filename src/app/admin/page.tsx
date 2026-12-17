@@ -291,8 +291,8 @@ export default function AdminDashboardPage() {
         mode === "single_url"
           ? { mode: "single_url", url: officialUrl }
           : mode === "hirosaki_index"
-            ? { mode: "hirosaki_index", maxPagesPerMunicipality: 12 }
-            : { mode: "all_9_municipalities", maxPagesPerMunicipality: 5 };
+            ? { mode: "hirosaki_index", maxPagesPerMunicipality: 15 }
+            : { mode: "all_9_municipalities" };
       const res = await adminFetch("/api/admin/crawl-official", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -833,9 +833,25 @@ export default function AdminDashboardPage() {
 
           {/* 登録主催者 */}
           <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
-            <div className="text-sm font-bold text-[#162a42] flex items-center gap-2">
-              <Instagram className="w-4 h-4 text-[#c84b31]" />
-              オプトイン登録主催者（{overview.organizers.length}団体）
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-bold text-[#162a42] flex items-center gap-2">
+                <Instagram className="w-4 h-4 text-[#c84b31]" />
+                オプトイン登録主催者（{overview.organizers.length}団体）
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const origin = typeof window !== "undefined" ? window.location.origin : "https://hirosaki-event-map.lab-2.jp";
+                  navigator.clipboard?.writeText(
+                    `【イベント掲載のご案内】弘前市および隣接8市町村（黒石・平川・大鰐・藤崎・板柳・鶴田・つがる・西目屋）で開催される一般公開イベントを地図上で紹介しています（${origin}）。\n掲載OKの告知投稿に「#弘前イベントマップ」を付けて投稿いただくと、要約・日時・会場と元投稿へのリンクをマップへ掲載します（フォロワー限定・身内向け投稿は対象外です）。\n連携登録はこちら：${origin}/register`
+                  );
+                  showToast("主催者募集・SNS周知用の案内文をコピーしました。");
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-semibold"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>主催者募集・周知文をコピー（運営用）</span>
+              </button>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">

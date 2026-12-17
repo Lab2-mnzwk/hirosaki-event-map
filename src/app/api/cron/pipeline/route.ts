@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDataStore } from "@/lib/data";
 import { fetchBusinessDiscoveryMedia } from "@/lib/pipeline/instagram";
 import { evaluateLayer1Policy } from "@/lib/pipeline/guardrail";
+import { extractEventsFromText } from "@/lib/pipeline/extractor";
+import { resolveEventLocation } from "@/lib/pipeline/location";
+import { findDuplicateCandidate } from "@/lib/pipeline/dedup";
 import { crawlWideAreaOfficial } from "@/lib/pipeline/official-crawler";
 import { isUsableSecret, verifyBearer } from "@/lib/auth/secrets";
 import { isAdminRequest } from "@/lib/auth/admin-session";
+import { MUNICIPALITY_MAP } from "@/data/municipalities";
+import { toSafeHttpUrl } from "@/lib/html-safety";
+import type { EventRecord } from "@/types/domain";
 
 export const maxDuration = 60;
 
@@ -13,10 +19,9 @@ const OFFICIAL_CRAWL_BUDGET_MS = 40_000;
 const TOTAL_WORK_BUDGET_MS = 52_000;
 
 /**
- * 日次統合バッチ（Vercel Cron: /api/cron/pipeline）
+ * 日次統合バッチ（Vercel Cron / GitHub Actions: /api/cron/pipeline）
  * 1. 公的情報源（自治体・観光協会・公共施設）の差分巡回
- * 2. オプトイン登録済みアクティブ主催者（Instagram Business Discovery）の巡回
- * 3. Layer 1 タグ保護 → Layer 2 抽出 → 会場解決 → 期限切れキャッシュ画像削除
+ * 2. オプトイン登録済みアクティブ主催者（Instagram Business Discovery）の巡回・抽出・登録
  */
 export async function GET(req: NextRequest) {
   // fail-closed：Bearer CRON_SECRET（GitHub Actions / Vercel Cron）か、管理画面ログイン済みセッションのみ許可
@@ -48,7 +53,6 @@ export async function GET(req: NextRequest) {
       try {
         const officialSummary = await crawlWideAreaOfficial({
           store,
-          maxPagesPerMunicipality: 6,
           deadlineAt: startedMs + OFFICIAL_CRAWL_BUDGET_MS,
         });
         processed += officialSummary.pagesVisited;
@@ -63,10 +67,11 @@ export async function GET(req: NextRequest) {
         logs.push(`公的実巡回エラー: ${(err as Error).message}`);
       }
 
-      // 2. オプトイン登録主催者 Instagram Business Discovery 巡回
+      // 2. オプトイン登録主催者 Instagram Business Discovery 巡回 → 抽出 → 保存
       if (hasIgCredentials) {
         const activeOrganizers = store.organizers
           .filter((o) => o.status === "active" && o.igUsername && o.igCollectionMode !== "manual_only")
+          .sort((a, b) => (a.lastFetchedAt ?? "").localeCompare(b.lastFetchedAt ?? ""))
           .slice(0, 15);
 
         for (const org of activeOrganizers) {
@@ -75,23 +80,152 @@ export async function GET(req: NextRequest) {
             break;
           }
           try {
-            const res = await fetchBusinessDiscoveryMedia({ targetUsername: org.igUsername!, limit: 5 });
+            const res = await fetchBusinessDiscoveryMedia({ targetUsername: org.igUsername!, limit: 8 });
+            org.igUserId = res.igUserId;
+
             let passed = 0;
             let skipped = 0;
+            let saved = 0;
+
             for (const item of res.media) {
+              const caption = item.caption ?? "";
               const policy = evaluateLayer1Policy({
-                caption: item.caption ?? "",
+                caption,
                 collectionMode: org.igCollectionMode,
                 optinHashtags: org.optinHashtags,
                 optoutHashtags: org.optoutHashtags,
               });
-              if (policy.allowed) passed++;
-              else skipped++;
+              if (!policy.allowed) {
+                skipped++;
+                continue;
+              }
+              passed++;
+
+              const safePermalink = toSafeHttpUrl(item.permalink);
+              const stableId = `evt-ig-${item.id}`;
+              // 既存イベントは管理者判断を尊重するため、すでに取り込み済みならスキップ
+              if (
+                store.events.some(
+                  (e) =>
+                    e.id === stableId ||
+                    (safePermalink && (e.primarySourceUrl === safePermalink || e.sources.some((s) => s.url === safePermalink)))
+                )
+              ) {
+                continue;
+              }
+
+              const extraction = await extractEventsFromText({
+                text: caption,
+                postedAtIso: item.timestamp || new Date().toISOString(),
+                organizerName: org.displayName,
+              });
+              const cand = extraction.events[0];
+              if (!cand || cand.visibilityScope === "community_limited") {
+                continue;
+              }
+
+              const loc = await resolveEventLocation({
+                rawText: caption,
+                rawVenueName: cand.rawVenueName,
+                rawAddress: cand.rawAddress,
+                hintedMunicipality: cand.municipalityHint,
+                venues: store.venues,
+                defaultVenueId: org.defaultVenueId,
+                enableExternalGeocoding: false,
+              });
+              if (loc.status === "out_of_area") {
+                continue;
+              }
+
+              const startAt =
+                cand.startAt ??
+                `${new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)}T10:00:00+09:00`;
+              const dup = findDuplicateCandidate({
+                title: cand.title,
+                startAt,
+                municipalityCode: loc.municipalityCode,
+                venueId: loc.venueId,
+                organizerId: org.id,
+                existingEvents: store.events,
+              });
+
+              const muni = loc.municipalityCode ? MUNICIPALITY_MAP[loc.municipalityCode] : null;
+              const canAutoPublish =
+                cand.visibilityScope === "open_public" &&
+                cand.eventStatus === "scheduled" &&
+                Boolean(loc.municipalityCode) &&
+                (loc.locationSource === "master_dict" || loc.locationSource === "geocoding") &&
+                Boolean(cand.startAt) &&
+                cand.confidence.overall >= 0.85 &&
+                !dup;
+
+              const reviewReasons = [...cand.needsReviewReasons];
+              if (dup) reviewReasons.push(`重複候補イベントあり：「${dup.title}」（類似度 ${dup.score}）`);
+              if (loc.locationSource === "organizer_default" || loc.locationSource === "unresolved") {
+                reviewReasons.push(...loc.notes);
+              }
+
+              const record: EventRecord = {
+                id: stableId,
+                organizerId: org.id,
+                organizerName: org.displayName,
+                sourceTrustTier: "verified_organizer",
+                visibilityScope: cand.visibilityScope,
+                title: cand.title.slice(0, 80),
+                summary: cand.summary.slice(0, 180),
+                category: cand.category,
+                tags: Array.from(new Set([...cand.tags, ...policy.matchedHashtags.map((t) => `#${t}`)])),
+                isFree: cand.isFree,
+                priceText: cand.priceText,
+                municipalityCode: loc.municipalityCode,
+                venueId: loc.venueId,
+                venueName: loc.venueName ?? (muni ? `${muni.name}内（要確認）` : "会場未確定"),
+                rawLocationText: cand.rawVenueName,
+                resolvedAddress: loc.address ?? (muni ? `青森県${muni.name}` : null),
+                resolvedLat: loc.latitude ?? muni?.centerLat ?? null,
+                resolvedLng: loc.longitude ?? muni?.centerLng ?? null,
+                locationSource: loc.locationSource,
+                scheduleNote: cand.startAt ? null : "日時要確認（Instagram投稿より仮設定）",
+                firstStartAt: startAt,
+                lastEndAt: cand.endAt,
+                occurrences: [
+                  {
+                    id: `occ-${stableId}`,
+                    startAt,
+                    endAt: cand.endAt,
+                    isAllDay: false,
+                    datePrecision: cand.startAt ? "exact_time" : "date_only",
+                  },
+                ],
+                primarySourceUrl: safePermalink,
+                attributionText: `Instagram連携登録（@${org.igUsername}）`,
+                sources: [
+                  {
+                    sourceType: "instagram_api",
+                    sourceRole: "primary",
+                    label: `Instagram @${org.igUsername}`,
+                    url: safePermalink ?? "https://www.instagram.com/",
+                    publishedAt: item.timestamp || new Date().toISOString(),
+                  },
+                ],
+                eventStatus: cand.eventStatus,
+                extractionConfidence: cand.confidence.overall,
+                reviewReasons,
+                possibleDuplicateOf: dup?.eventId ?? null,
+                publishStatus: canAutoPublish ? "published" : "needs_review",
+                createdAt: new Date().toISOString(),
+              };
+
+              store.events.unshift(record);
+              saved++;
             }
+
             org.lastFetchedAt = new Date().toISOString();
             org.consecutiveErrors = 0;
             processed++;
-            logs.push(`@${org.igUsername}: 取得${res.media.length}件（通過${passed} / タグ保護スキップ${skipped} / BUC ${res.bucUsagePercent}%）`);
+            logs.push(
+              `@${org.igUsername}: 取得${res.media.length}件（タグ通過${passed} / スキップ${skipped} / 新規登録${saved} / BUC ${res.bucUsagePercent}%）`
+            );
             if (res.bucUsagePercent >= 70) {
               logs.push("BUC使用率70%超過のため残りアカウントを次回へ繰越");
               break;
@@ -119,8 +253,8 @@ export async function GET(req: NextRequest) {
         itemsProcessed: processed,
         itemsFailed: failed,
         summary: logs.join(" | "),
-    });
-    store.cronRuns = store.cronRuns.slice(0, 20);
+      });
+      store.cronRuns = store.cronRuns.slice(0, 20);
     });
   } catch (err) {
     // 保存失敗（読み取り専用FS・DBエラー等）は GitHub Actions 側で失敗として検知できるよう 500

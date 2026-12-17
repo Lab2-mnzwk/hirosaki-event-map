@@ -103,16 +103,14 @@ export default function RegisterOrganizerPage() {
           <button
             type="button"
             onClick={() => {
-              navigator.clipboard?.writeText(
-                "【イベント掲載のご案内】弘前市および隣接8市町村（黒石・平川・大鰐・藤崎・板柳・鶴田・つがる・西目屋）で開催される一般公開イベントを地図上で紹介しています。掲載OKの告知投稿に「#弘前イベントマップ」を付けて投稿いただくと、要約・日時・会場と元投稿へのリンクをマップへ掲載します（フォロワー限定・身内向け投稿は対象外です）。"
-              );
+              navigator.clipboard?.writeText("#弘前イベントマップ");
               setCopiedGuide(true);
               setTimeout(() => setCopiedGuide(false), 2500);
             }}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-900 font-semibold hover:bg-emerald-100 shrink-0"
           >
             <Copy className="w-3 h-3" />
-            <span>{copiedGuide ? "コピー済み" : "周知文をコピー"}</span>
+            <span>{copiedGuide ? "コピー済み" : "#弘前イベントマップ をコピー"}</span>
           </button>
         </div>
         <p className="text-emerald-900 leading-relaxed">
