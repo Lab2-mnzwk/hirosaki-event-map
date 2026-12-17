@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MapPin, UserPlus, CalendarPlus, ShieldCheck, BookOpen, Menu, X } from "lucide-react";
+import { LAB2_CONTACT_URL, LAB2_URL } from "@/components/SiteFooter";
 
 const NAV_ITEMS = [
   { href: "/", label: "地図で探す", icon: MapPin },
@@ -70,6 +71,26 @@ export function Navbar() {
               </Link>
             );
           })}
+          <div className="lg:hidden mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-3 px-2 text-xs text-slate-500">
+            <a
+              href={LAB2_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMenuOpen(false)}
+              className="min-h-10 inline-flex items-center font-medium text-slate-600 underline underline-offset-2 hover:text-[#162a42]"
+            >
+              運営：Lab_2 ↗
+            </a>
+            <a
+              href={LAB2_CONTACT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMenuOpen(false)}
+              className="min-h-10 inline-flex items-center font-medium text-slate-600 underline underline-offset-2 hover:text-[#162a42]"
+            >
+              お問い合わせ ↗
+            </a>
+          </div>
         </nav>
       </div>
     </header>

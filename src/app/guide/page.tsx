@@ -7,8 +7,11 @@ import {
   AlertTriangle,
   HelpCircle,
   BookOpen,
+  Mail,
+  ExternalLink,
 } from "lucide-react";
 import { InstagramGuideSlides } from "@/components/InstagramGuideSlides";
+import { LAB2_CONTACT_URL, LAB2_URL } from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
   title: "使い方・掲載ガイド｜弘前・周辺9市町村 イベントマップ",
@@ -93,11 +96,29 @@ export default function GuidePage() {
           </li>
           <li>
             <strong>Instagram投稿の修正・削除の反映：</strong>
-            一度取り込んだInstagram投稿は、後から元投稿を修正・削除してもマップ側へ自動反映されません（変更時は元投稿を更新のうえ必要に応じてご連絡ください）。
+            一度取り込んだInstagram投稿は、後から元投稿を修正・削除してもマップ側へ自動反映されません（変更時は元投稿を更新のうえ必要に応じて
+            <a
+              href={LAB2_CONTACT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold hover:text-amber-950"
+            >
+              運営への連絡フォーム ↗
+            </a>
+            よりご連絡ください）。
           </li>
           <li>
             <strong>自動抽出の読み取りズレ：</strong>
-            公的サイト等からの自動抽出のため、まれに時刻や会場ピンの位置にズレが生じることがあります。お気づきの点があればお知らせいただけると助かります。
+            公的サイト等からの自動抽出のため、まれに時刻や会場ピンの位置にズレが生じることがあります。お気づきの点があれば
+            <a
+              href={LAB2_CONTACT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold hover:text-amber-950"
+            >
+              お問い合わせフォーム ↗
+            </a>
+            からお知らせいただけると助かります。
           </li>
         </ul>
       </section>
@@ -120,7 +141,16 @@ export default function GuidePage() {
           <div className="py-3 space-y-1">
             <dt className="font-bold text-[#162a42]">Q. Instagramで投稿したあと、本文を修正したり投稿を削除したらどうなりますか？</dt>
             <dd className="text-slate-600 leading-relaxed">
-              一度マップに取り込んだ投稿は、管理側の確認状態を保つため自動上書き・自動削除されません。大幅な日時変更や中止・取り下げがある場合は、元投稿を修正のうえ運営までご連絡ください（終了日を過ぎるとタイムラインには表示されなくなります）。なお、投稿時にタグを付け忘れた場合は、直近8投稿以内であれば後から <code>#弘前周辺イベントマップ</code> を追記すると次回の巡回で自動取得されます。
+              一度マップに取り込んだ投稿は、管理側の確認状態を保つため自動上書き・自動削除されません。大幅な日時変更や中止・取り下げがある場合は、元投稿を修正のうえ
+              <a
+                href={LAB2_CONTACT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-bold text-[#162a42]"
+              >
+                運営への連絡フォーム ↗
+              </a>
+              よりご連絡ください（終了日を過ぎるとタイムラインには表示されなくなります）。なお、投稿時にタグを付け忘れた場合は、直近8投稿以内であれば後から <code>#弘前周辺イベントマップ</code> を追記すると次回の巡回で自動取得されます。
             </dd>
           </div>
 
@@ -156,6 +186,39 @@ export default function GuidePage() {
             </dd>
           </div>
         </dl>
+      </section>
+
+      {/* 運営・お問い合わせ */}
+      <section aria-label="運営・お問い合わせ" className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 space-y-3 shadow-2xs">
+        <div className="flex items-center gap-2 text-[#162a42] font-bold text-base">
+          <Mail className="w-5 h-5 text-[#162a42] shrink-0" />
+          <h2>運営・お問い合わせ</h2>
+        </div>
+        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+          このサイトは <strong>Lab_2</strong> が個人で制作・試験運用している非公式のイベントマップです。
+          掲載内容の修正・取り下げのご依頼、追加してほしい公式サイトの情報、使いづらい点やご要望などがありましたら、以下のフォームよりお気軽にご連絡ください。
+        </p>
+        <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+          <a
+            href={LAB2_CONTACT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-xl bg-[#162a42] hover:bg-[#1e3a5f] text-white text-xs sm:text-sm font-bold transition-colors"
+          >
+            <Mail className="w-4 h-4" />
+            <span>運営への連絡フォーム（Lab_2）</span>
+            <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+          </a>
+          <a
+            href={LAB2_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#162a42] text-xs sm:text-sm font-bold transition-colors"
+          >
+            <span>Lab_2 トップページ（他のツール・サイト）</span>
+            <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+          </a>
+        </div>
       </section>
     </div>
   );

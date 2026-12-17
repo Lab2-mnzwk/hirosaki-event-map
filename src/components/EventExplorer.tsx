@@ -1,6 +1,7 @@
 "use client";
 
 import { EventSchedule } from "./EventSchedule";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -28,6 +29,7 @@ import {
 } from "@/lib/date-utils";
 import { buildCalendar, compactDay, nearbyDay, rangeForDay, scheduleBadge, scheduleText, selectionEvents, weekendStart, type TimelineRange } from "@/lib/explorer-dates";
 import { TimelineScrubber } from "@/components/TimelineScrubber";
+import { LAB2_CONTACT_URL, LAB2_URL } from "@/components/SiteFooter";
 import { toSafeHttpUrl } from "@/lib/html-safety";
 import { isApproximateLocation } from "@/lib/location-display";
 
@@ -576,6 +578,32 @@ function Explorer({ today }: { today: string }) {
                   </button>
                   );
                 })}
+              </div>
+              <div className="shrink-0 px-4 py-2 border-t border-slate-200 bg-[#faf9f6] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                <span>
+                  運営：
+                  <a
+                    href={LAB2_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-slate-700 underline underline-offset-2 hover:text-[#162a42]"
+                  >
+                    Lab_2 ↗
+                  </a>
+                </span>
+                <div className="flex items-center gap-3">
+                  <Link href="/guide" className="hover:text-[#162a42] hover:underline underline-offset-2">
+                    使い方・ご注意
+                  </Link>
+                  <a
+                    href={LAB2_CONTACT_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-slate-600 underline underline-offset-2 hover:text-[#162a42]"
+                  >
+                    お問い合わせ ↗
+                  </a>
+                </div>
               </div>
             </>
           )}

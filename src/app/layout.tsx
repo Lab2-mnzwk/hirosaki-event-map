@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Noto_Sans_JP } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
+import { SiteFooter } from "@/components/SiteFooter";
 
 const notoSansJp = Noto_Sans_JP({
   subsets: ["latin"],
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-sans antialiased min-h-screen flex flex-col bg-[#faf9f6] text-[#162a42]">
         <Navbar />
         <main className="flex-1 flex flex-col">{children}</main>
+        <SiteFooter />
       </body>
     </html>
   );
