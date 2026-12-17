@@ -266,3 +266,72 @@ test("令和N年度の1〜3月誤記を曜日整合で補正し、除外対象�
   await crawlSingleOfficialPage({ store, url: noiseUrl, html: "<title>令和8年乳穂ヶ滝結氷状況／西目屋村</title><main>結氷状況</main>", defaultMunicipalityCode: "nishimeya" });
   assert.equal(store.events.find(e => e.id === "evt-off-noise0000001")?.publishStatus, "archived");
 });
+
+test("監査指摘の修正：純販促・本文ノイズ除外、会場優先の自治体補正、複数回講座・大鰐セレモニー・西目屋こぎんWSを抽出する", async () => {
+  const store = fresh();
+  // 1) 販促（初売り・大歳の市・ひな人形・GAMELAND）を除外し、コーヒー試飲は10:30を取る
+  const sakuranoUrl = SCHEDULE_SOURCES.find(s => s.parserKey === "sakurano_hirosaki")!.sourceUrl;
+  const sakuranoHtml =
+    '<a href="news_detail.html?post=6685">2027さくら野の初売り 期間:1月1日(金・祝)〜4日(月)</a>' +
+    '<a href="news_detail.html?post=6706">大歳の市 期間:12/26(土)～12/31(木)</a>' +
+    '<a href="news_detail.html?post=6172">【人形の久月】特選ひな人形展示販売会 期間:2026年12月10日(木)～2027年3月3日(水)</a>' +
+    '<a href="news_detail.html?post=6670">【ミーアコーヒーロースターズ】コーヒー豆試飲販売会 期間:12/19(土)場所:1F時間:10時30分～</a>';
+  await crawlSingleOfficialPage({ store, url: sakuranoUrl, html: sakuranoHtml });
+  assert.equal(store.events.length, 1);
+  assert.equal(store.events[0].firstStartAt, "2026-12-19T10:30:00+09:00");
+
+  // 2) 弘前工芸舎タイトルでも会場が藤田記念庭園 匠館なら匠館に解決
+  const kogeishaUrl = "https://www.city.hirosaki.aomori.jp/oshirase/sangyo/20261211.html";
+  await crawlSingleOfficialPage({
+    store, url: kogeishaUrl,
+    html: "<title>弘前工芸舎「冬の贈り物」展</title><main>日時：令和8年12月18日〜12月25日\n会場：藤田記念庭園 匠館 2F</main>",
+  });
+  assert.equal(store.events.find(e => e.primarySourceUrl === kogeishaUrl)?.venueId, "v-fujita-takumikan");
+
+  // 3) 藤崎町告知でも会場がHLS弘前なら弘前市に解決し、県内在住者対象外は除外
+  const fujisakiIju = "https://www.town.fujisaki.lg.jp/news/index.cfm/detail.1.23826.html";
+  await crawlSingleOfficialPage({
+    store, url: fujisakiIju, defaultMunicipalityCode: "fujisaki",
+    html: "<title>移住者交流会</title><main>日時：令和9年1月16日(土) 16:00〜18:00\n会場：コラーニングスペースHLS弘前\n対象：移住者</main>",
+  });
+  const ijuEv = store.events.find(e => e.primarySourceUrl === fujisakiIju)!;
+  assert.equal(ijuEv.municipalityCode, "hirosaki");
+  assert.equal(ijuEv.venueId, "v-hls-hirosaki");
+  assert.equal(ijuEv.publishStatus, "needs_review");
+
+  const fujisakiTour = "https://www.town.fujisaki.lg.jp/news/index.cfm/detail.1.23827.html";
+  await crawlSingleOfficialPage({
+    store, url: fujisakiTour, defaultMunicipalityCode: "fujisaki",
+    html: "<title>お試し移住ツアー</title><main>日程：令和9年2月12日〜14日\n青森県内在住者は対象外です。</main>",
+  });
+  assert.equal(store.events.find(e => e.primarySourceUrl === fujisakiTour), undefined);
+
+  // 4) 高血糖改善塾の第1回・第2回を両方抽出
+  const kettoUrl = "https://www.city.hirakawa.lg.jp/fukushi/kenkou/2026-1201-1607-113.html";
+  await crawlSingleOfficialPage({
+    store, url: kettoUrl, defaultMunicipalityCode: "hirakawa",
+    html: "<title>高血糖改善塾</title><main>第1回\n日時 令和9年2月4日(木) 13時30分～15時\n第2回\n日時 令和9年2月25日(木) 13時30分～15時\n対象：血糖値が気になる方</main>",
+  });
+  const kettoEv = store.events.find(e => e.primarySourceUrl === kettoUrl)!;
+  assert.deepEqual(kettoEv.occurrences.map(o => o.startAt.slice(0, 16)), ["2027-02-04T13:30", "2027-02-25T13:30"]);
+  assert.equal(kettoEv.publishStatus, "needs_review");
+
+  // 5) 大鰐スキー場オープニングセレモニー＆西目屋こぎんWS＋ツアー
+  const owaniUrl = "https://owanionsen-kanko.net/news/20261201";
+  await crawlSingleOfficialPage({
+    store, url: owaniUrl, defaultMunicipalityCode: "owani",
+    html: "<title>12月開催予定イベントのお知らせ</title><main>2026.12.01\n大鰐温泉スキー場OPEN 2026年12月19日(土)オープン予定でしたが延期。\nなお、オープニングセレモニーは予定どおり開催されます。</main>",
+  });
+  const owaniEv = store.events.find(e => e.primarySourceUrl === owaniUrl)!;
+  assert.equal(owaniEv.eventStatus, "scheduled");
+  assert.equal(owaniEv.firstStartAt, "2026-12-19T08:30:00+09:00");
+
+  const nishimeyaUrl = "https://www.tsugaru-shirakami.com/news/2026/11/kogin.html";
+  await crawlSingleOfficialPage({
+    store, url: nishimeyaUrl, defaultMunicipalityCode: "nishimeya",
+    html: "<title>【道の駅津軽白神・こぎん展】</title><main>●会期 2027年1月9日(土)-3月22日(月) 開館時間 9時-16時\n・こぎん刺しワークショップ《開催日》2027年1月…10日(日)、11日(月) 2月…1日(月)\n・なるほど！西こぎんツアー 2027年3月13日(土)〜14日(日)</main>",
+  });
+  const nishimeyaEvs = store.events.filter(e => e.primarySourceUrl === nishimeyaUrl);
+  assert.equal(nishimeyaEvs.length, 3);
+  assert.equal(nishimeyaEvs.find(e => e.title.includes("ワークショップ"))?.occurrences.length, 3);
+});

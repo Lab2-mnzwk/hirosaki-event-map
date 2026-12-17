@@ -216,7 +216,7 @@ function seihoku($: CheerioAPI, url: string, ref: string): OfficialListing[] {
 function aeonTsugaru($: CheerioAPI, url: string, ref: string): OfficialListing[] {
   const items: OfficialListing[] = [];
   const seen = new Set<string>();
-  const PROMO_EXCLUDE = /イオンペイ|黄色いレシート|正夢袋|スタンプ巡り|カプセルトイ|靴祭|アンバサダー|専門店.*セール/;
+  const PROMO_EXCLUDE = /イオンペイ|黄色いレシート|正夢袋|スタンプ巡り|カプセルトイ|靴祭|アンバサダー|専門店.*セール|GAMELAND|抽選ビンゴ/;
   $("a.result-box-link[href^='/event/'], a[href^='/event/']").each((_, node) => {
     const href = $(node).attr("href");
     if (!href || !/^\/event\/[0-9a-f-]+$/i.test(href) || seen.has(href)) return;
@@ -250,7 +250,7 @@ function aeonTsugaru($: CheerioAPI, url: string, ref: string): OfficialListing[]
 function sakuranoHirosaki($: CheerioAPI, url: string, ref: string): OfficialListing[] {
   const items: OfficialListing[] = [];
   const seen = new Set<string>();
-  const PROMO_EXCLUDE = /キャンペーン|予約福袋|買い替え|クリスマスソフト|歳末大感謝祭|おせち|ケーキご予約|ごちそうメニュー|イベントカレンダー|銘菓セレクション|販売開始|おすすめメニュー|さくら野のクリスマス/;
+  const PROMO_EXCLUDE = /キャンペーン|予約福袋|買い替え|クリスマスソフト|歳末大感謝祭|おせち|ケーキご予約|ごちそうメニュー|イベントカレンダー|銘菓セレクション|販売開始|おすすめメニュー|さくら野のクリスマス|初売り|大歳の市|展示販売会|ひな人形/;
   $("a[href*='news_detail.html?post=']").each((_, node) => {
     const href = $(node).attr("href");
     if (!href || !URL.canParse(href, url)) return;
@@ -264,8 +264,9 @@ function sakuranoHirosaki($: CheerioAPI, url: string, ref: string): OfficialList
     const title = raw.slice(0, periodIdx).trim();
     const rest = raw.slice(periodIdx);
     if (!title || title.length < 3 || PROMO_EXCLUDE.test(title)) return;
-    const periodText = rest.split(/場所[:：]|対象売場[:：]/)[0]?.trim() ?? rest;
-    const dates = parseOfficialDates(periodText, ref);
+    const periodText = rest.split(/場所[:：]|対象売場[:：]|時間[:：]/)[0]?.trim() ?? rest;
+    const timeText = rest.match(/時間[:：]([^場所※\n]{2,40})/)?.[0] ?? "";
+    const dates = parseOfficialDates(periodText + (timeText ? " " + timeText : ""), ref);
     if (!dates.length) return;
     const first = dates[0];
     if (first.startAt && first.endAt && Date.parse(first.endAt) - Date.parse(first.startAt) > 95 * 86_400_000) return;
@@ -308,6 +309,63 @@ function tsugarukoiki($: CheerioAPI, url: string, ref: string): OfficialListing[
     });
   });
   return items;
+}
+
+export function enrichScheduleListingFromDetailHtml(
+  html: string,
+  item: OfficialListing,
+  ref: string
+): OfficialListing {
+  const $ = load(html);
+  $("script,style,nav,header,footer").remove();
+  $("br").replaceWith("\n");
+  $("p,div,dt,dd,li,tr").append("\n");
+  const rawBody = ($("main, article, .event-detail, #main").first().text() || $("body").text())
+    .normalize("NFKC")
+    .split(/このページをシェアする|最新のイベント|関連イベント|イベント情報一覧に戻る/)[0]
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
+
+  const base = item.dates[0];
+  if (!base?.startAt) return item;
+  const startKey = base.startAt.slice(0, 10);
+  const endKey = base.endAt?.slice(0, 10) ?? null;
+
+  // 時間ブロック（例：時間 ①11:00～ ②14:00～ / 2027年1月16日(土)17:30-18:30）を優先抽出
+  const timeSection =
+    rawBody.match(/(?:時間|開催時間|日時)[：:\s]*([^\n]{3,120}(?:\n[^\n]{1,60})?)/)?.[1] ??
+    rawBody.match(/20\d{2}年\d{1,2}月\d{1,2}日[^\n]{0,80}/)?.[0] ??
+    rawBody.slice(0, 400);
+
+  const parsed = parseOfficialDates(`${startKey.replace(/-/g, "/")} ${timeSection}`, ref);
+  let nextDates = item.dates;
+  if (parsed.length > 0 && parsed.some(d => d.hasTime)) {
+    if (base.datePrecision === "multi_day_range" && endKey) {
+      const firstTimed = parsed[0];
+      const st = firstTimed.startAt!.slice(11, 16);
+      const et = firstTimed.endAt ? firstTimed.endAt.slice(11, 16) : "23:59";
+      nextDates = [{
+        startAt: `${startKey}T${st}:00+09:00`,
+        endAt: `${endKey}T${et}:00+09:00`,
+        datePrecision: "multi_day_range",
+        hasTime: true,
+      }];
+    } else {
+      nextDates = parsed.filter(d => d.hasTime).map(d => ({
+        ...d,
+        startAt: `${startKey}T${d.startAt!.slice(11)}`,
+        endAt: d.endAt ? `${startKey}T${d.endAt.slice(11)}` : null,
+      }));
+    }
+  }
+
+  const feeLine = rawBody.match(/(?:料金|入場料|参加費|観覧無料)[^\n]{0,60}/)?.[0] ?? "";
+  return {
+    ...item,
+    dates: nextDates,
+    text: [item.text, feeLine].filter(Boolean).join("\n"),
+  };
 }
 
 export function parseSchedule(key: ScheduleKey, url: string, html: string, ref: string): OfficialListing[] {

@@ -6,7 +6,7 @@ import type {
   RuntimeStoreData,
 } from "@/types/domain";
 import { SCHEDULE_SOURCES, type ScheduleKey } from "@/data/official-sources";
-import { detailTableDates, parseSchedule, scheduleLinks, scheduleForUrl, type OfficialListing } from "./official-schedules";
+import { detailTableDates, enrichScheduleListingFromDetailHtml, parseSchedule, scheduleLinks, scheduleForUrl, type OfficialListing } from "./official-schedules";
 import { addDaysToKey, getJstKeyFromIso } from "@/lib/date-utils";
 import { MUNICIPALITY_MAP } from "@/data/municipalities";
 import { detectEventStatus, detectIsFree, parseOfficialDates, type ParsedJapaneseDate } from "@/lib/pipeline/extractor";
@@ -21,7 +21,7 @@ const EVENT_TITLE_INCLUDE =
 
 /** 行政事務・注意喚起ノイズ除外キーワード */
 const ADMIN_NOISE_EXCLUDE =
-  /審議会|委員会会議|パブリックコメント|会計年度任用職員|職員(の)?募集|職員採用|採用試験|入札|プロポーザル|意見募集|指定管理者|公売|指名競争|競争入札|受診者募集|検診|健診|詐欺|フィッシング|雪置き場|トイレ.{0,10}(?:閉鎖|使用可能|改修)|商品券.{0,8}参加店|行政相談日|冬季営業時間|休館のお知らせ|年末年始の業務|除雪|水道管|凍結|計画（案）|結果発表|行旅死亡人|給付金|支援金|保育所.*入所|入居者.*募集|テナント募集|絵師を募集|出店者募集|協力店を募集|排雪列車|計画運休|有料広告|広告掲載募集|議会の日程|協賛のお願い|二十歳の成人式|二十歳の集い|オードブル|男女共同参画\s*イベント情報/;
+  /審議会|委員会会議|パブリックコメント|会計年度任用職員|職員(の)?募集|職員採用|採用試験|入札|プロポーザル|意見募集|指定管理者|公売|指名競争|競争入札|受診者募集|検診|健診|詐欺|フィッシング|雪置き場|トイレ.{0,10}(?:閉鎖|使用可能|改修)|商品券.{0,8}参加店|行政相談日|冬季営業時間|休館のお知らせ|年末年始の業務|除雪|水道管|凍結|計画（案）|結果発表|行旅死亡人|給付金|支援金|保育所.*入所|入居者.*募集|テナント募集|絵師を募集|出店者募集|協力店を募集|排雪列車|計画運休|有料広告|広告掲載募集|議会の日程|協賛のお願い|二十歳の成人式|二十歳の集い|オードブル|男女共同参画\s*イベント情報|販売日のお知らせ|農業者向け|県内在住者は対象外|青森県外在住者/;
 
 export interface MunicipalCrawlConfig {
   municipalityCode: MunicipalityCode;
@@ -325,18 +325,21 @@ function htmlToStructuredText(html: string): { title: string; bodyText: string }
     .replace(/\s+/g, " ")
     .trim();
 
-  const bodyStartIdx = html.search(/ここから本文です|<main\b|<article\b/i);
-  const footerIdx = html.search(/このページに関するお問い合わせ|問い合わせ先|ページの先頭へ戻る|<\/main>|<footer\b/i);
+  const withoutChrome = html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<(header|nav|footer)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+
+  const bodyStartIdx = withoutChrome.search(/ここから本文です|class=["'][^"']*entry-content|<main\b|<article\b/i);
+  const footerIdx = withoutChrome.search(/このページに関するお問い合わせ|問い合わせ先|ページの先頭へ戻る|<\/main>/i);
   const sliced =
     bodyStartIdx >= 0
-      ? html.slice(bodyStartIdx, footerIdx > bodyStartIdx ? footerIdx : undefined)
-      : html;
+      ? withoutChrome.slice(bodyStartIdx, footerIdx > bodyStartIdx ? footerIdx : undefined)
+      : withoutChrome;
 
   const cleaned = decodeHtmlEntities(
     sliced
-      .replace(/<!--[\s\S]*?-->/g, "")
-      .replace(/<script[\s\S]*?<\/script>/gi, "")
-      .replace(/<style[\s\S]*?<\/style>/gi, "")
       .replace(/<(?:br|\/p|\/div|\/h[1-6]|\/li|\/tr|\/dd|\/dt)[^>]*>/gi, "\n")
       .replace(/<[^>]+>/g, " ")
   )
@@ -412,14 +415,47 @@ export function markMissingFromSource(
 
 function detailListings(title: string, body: string, html: string, municipality: MunicipalityCode, ref: string): OfficialListing[] {
   const active = body.split(/過去の開催回|これまでの開催|終了した回|終了したイベント|昨年度の内容/)[0];
+  const normalizedActive = active.normalize("NFKC");
+
+  // 大鰐温泉観光協会の月間案内：スキー営業延期でもオープニングセレモニーは予定通り開催
+  if (municipality === "owani" && /大鰐温泉スキー場OPEN/.test(normalizedActive) && /オープニングセレモニーは予定どおり開催/.test(normalizedActive)) {
+    const skiBlock = normalizedActive.slice(normalizedActive.indexOf("大鰐温泉スキー場OPEN"));
+    const dayMatch = skiBlock.match(/(20\d{2}年\d{1,2}月\d{1,2}日)/);
+    if (dayMatch) {
+      const dates = parseOfficialDates(`${dayMatch[1]} 8:30〜11:30`, ref);
+      return [{
+        title: "大鰐温泉スキー場 オープニングセレモニー",
+        text: "ゲレンデ滑走開始は積雪不足のため順延ですが、オープニングセレモニーは予定どおり開催されます（8:30〜お子様先着100名お菓子プレゼント、10:00〜開会式、10:30〜鼓隊演奏・よさこい演舞 ※リフト無料開放は取りやめ）。",
+        municipality: "owani",
+        venue: "大鰐温泉スキー場",
+        dates,
+      }];
+    }
+  }
+
   const sessions = active.split(/(?=【第[0-9０-９]+回】)/g).filter(s => /^【第[0-9０-９]+回】/.test(s));
-  const numbered = active.normalize("NFKC").split("\n").filter(line => /^[・●\s]*第\d+回\s+(?:20\d\d|令和\d+)年\d+月\d+日/.test(line));
-  const dates = sessions.length ? undefined : numbered.length > 1
-    ? numbered.flatMap(line => parseOfficialDates(line, ref)) : detailTableDates(html, ref);
-  const review = numbered.length > 1 && /開催場所\s*・第/.test(active) ? "回ごとに会場を確認" :
-    /対\s*象[：:\s]+[^\n]*(?:歳以上|歳以下|移住者|限定)/.test(active) ? "参加対象を確認" : undefined;
+  const numbered = normalizedActive.split("\n").filter(line => /^[・●\s]*第\d+回\s+(?:20\d\d|令和\d+)年\d+月\d+日/.test(line));
+  // 段落ごとに「第1回 ... 日時 ...」「第2回 ... 日時 ...」が並ぶ複数回講座（例：平川市 高血糖改善塾）
+  const multiRoundBlocks =
+    !sessions.length && numbered.length <= 1
+      ? normalizedActive.split(/(?=(?:^|\n)第[1-9]\d*回(?:\s|「|：|:|$))/g).filter(b => /^第[1-9]\d*回/.test(b.trim()) && /日時|開催日/.test(b))
+      : [];
+  const dates = sessions.length
+    ? undefined
+    : numbered.length > 1
+      ? numbered.flatMap(line => parseOfficialDates(line, ref))
+      : multiRoundBlocks.length > 1
+        ? multiRoundBlocks.flatMap(block => parseOfficialDates(block, ref))
+        : detailTableDates(html, ref);
+  const restrictedAudience =
+    /対\s*象[：:\s]+[^\n]*(?:歳以上|歳以下|移住者|限定|市内|町内|小学生|幼児|中高生|血糖|糖尿病)|市内の(?:幼児|小学生|小中学生|中学生|住民)|町内の(?:幼児|小学生|住民)|会費\s*[：:\s]*[5-9],\d{3}円|新年互礼会/.test(normalizedActive);
+  const review = numbered.length > 1 && /開催場所\s*・第/.test(active)
+    ? "回ごとに会場を確認"
+    : restrictedAudience
+      ? "参加対象・申込条件を確認"
+      : undefined;
   const venue = (s: string) => s.match(/(?:^|\n)[●○■◆・【\s]*(?:会\s*場|場\s*所|ところ|集合場所)[】：:\s]+([^\n]+)/)?.[1]?.trim();
-  return (sessions.length ? sessions : [active]).map(text => {
+  const baseListings: OfficialListing[] = (sessions.length ? sessions : [active]).map(text => {
     const session = text.match(/^【(第[0-9０-９]+回)】/)?.[1]?.normalize("NFKC");
     const theme = text.match(/(?:^|\n)[●■◆・\s]*テーマ[：:\s]+([^\n]+)/)?.[1]?.trim();
     return {
@@ -427,6 +463,47 @@ function detailListings(title: string, body: string, html: string, municipality:
       text, session, municipality, venue: venue(text) ?? venue(active), review, dates: dates ?? parseOfficialDates(text, ref),
     };
   });
+
+  // 道の駅津軽白神「こぎん展」ページ内の関連ワークショップ・ツアーも併せて抽出
+  if (municipality === "nishimeya" && /こぎん刺しワークショップ/.test(normalizedActive)) {
+    const wsBlock = normalizedActive.slice(normalizedActive.indexOf("こぎん刺しワークショップ"));
+    const yearMatch = wsBlock.match(/(20\d{2})年/);
+    const wsYear = yearMatch ? Number(yearMatch[1]) : 2027;
+    const wsDates: ParsedJapaneseDate[] = [];
+    for (const m of wsBlock.matchAll(/(\d{1,2})月\s*[…\.・:：]+([\s\S]*?)(?=\d{1,2}月\s*[…\.・:：]|・|\n|$)/g)) {
+      const month = Number(m[1]);
+      for (const dm of m[2].matchAll(/(\d{1,2})日/g)) {
+        const day = Number(dm[1]);
+        wsDates.push(...parseOfficialDates(`${wsYear}年${month}月${day}日 10:00〜15:00`, ref));
+      }
+    }
+    if (wsDates.length > 0) {
+      baseListings.push({
+        title: "佐藤陽子こぎん展示館 こぎん刺しワークショップ",
+        text: "道の駅津軽白神2Fスペースにて予約不要で参加できるこぎん刺しワークショップ（10:00〜15:00）。",
+        municipality: "nishimeya",
+        venue: "道の駅津軽白神（ビーチにしめや）",
+        session: "ws",
+        dates: wsDates,
+      });
+    }
+    const tourMatch = normalizedActive.match(/なるほど[！!]西こぎんツアー[^\n]*(20\d{2}年\d{1,2}月\d{1,2}日[^お\n]{0,30})/);
+    if (tourMatch) {
+      const tourDates = parseOfficialDates(tourMatch[1], ref);
+      if (tourDates.length > 0) {
+        baseListings.push({
+          title: "なるほど！西こぎんツアー",
+          text: "kogin.net 山端家昌とめぐる西目屋村のこぎんツアー（申込先：津軽白神ツアー）。",
+          municipality: "nishimeya",
+          venue: "道の駅津軽白神（ビーチにしめや）",
+          session: "tour",
+          dates: tourDates,
+        });
+      }
+    }
+  }
+
+  return baseListings;
 }
 
 function eventId(key: string) {
@@ -496,7 +573,8 @@ export async function crawlSingleOfficialPage(params: {
   }
   if (
     ADMIN_NOISE_EXCLUDE.test(title) ||
-    (/^(?:イベント|イベント情報|イベント・祭り|イベント・行事|お知らせ|新着情報|イベントカレンダー)$/.test(title) && !schedule) ||
+    (!schedule && /雪置き場|トイレ.{0,10}(?:閉鎖|使用可能|改修)|販売日のお知らせ|県内在住者は対象外|青森県外在住者|農業者向け/.test(bodyText.slice(0, 2200))) ||
+    (/^(?:イベント|イベント情報|イベント・祭り|イベント・行事|お知らせ|新着情報|イベントカレンダー|弘前市立中央公民館)$/.test(title) && !schedule) ||
     /今季の更新は終了しました|結氷状況/.test(title + bodyText.slice(0, 160))
   ) {
     markMissingFromSource(store, url, new Set(), "gone");
@@ -508,8 +586,45 @@ export async function crawlSingleOfficialPage(params: {
   const from = addDaysToKey(today, -lookbackDays);
   const to = addDaysToKey(today, lookaheadDays);
   const useSchedule = schedule && (schedule.parserKey !== "bunka" || /催し物案内/.test(title));
-  const items = useSchedule ? parseSchedule(schedule.parserKey, url, html, ref)
+  let items = useSchedule ? parseSchedule(schedule.parserKey, url, html, ref)
     : detailListings(title, bodyText, html, defaultMunicipalityCode, ref);
+
+  // イオンモールつがる柏・れんが倉庫美術館など、一覧に時刻がないソースは詳細ページから実時刻を補完（ライブ取得時のみ）
+  if (
+    Boolean(params.allowedHosts?.length) &&
+    useSchedule &&
+    (schedule.parserKey === "aeon_tsugaru" || schedule.parserKey === "moca")
+  ) {
+    const enriched: OfficialListing[] = [];
+    let detailFetches = 0;
+    for (const item of items) {
+      const inRange = item.dates.some(d => d.startAt && d.startAt.slice(0, 10) <= to && (d.endAt ?? d.startAt).slice(0, 10) >= from);
+      if (
+        inRange &&
+        item.detailUrl &&
+        item.dates.every(d => !d.hasTime) &&
+        detailFetches < 14 &&
+        hasCrawlBudget(params.deadlineAt)
+      ) {
+        try {
+          detailFetches++;
+          const detailPage = await fetchHtml(item.detailUrl, {
+            deadlineAt: params.deadlineAt,
+            allowedHosts: params.allowedHosts,
+          });
+          enriched.push(enrichScheduleListingFromDetailHtml(detailPage.html, item, ref));
+          continue;
+        } catch (err) {
+          if (err instanceof CrawlDeadlineError) {
+            enriched.push(item);
+            continue;
+          }
+        }
+      }
+      enriched.push(item);
+    }
+    items = enriched;
+  }
   const seen = new Set<string>();
   let parsedCount = 0;
   for (const item of items) {
@@ -524,10 +639,16 @@ export async function crawlSingleOfficialPage(params: {
       .sort((a, b) => a.startAt!.localeCompare(b.startAt!));
     if (!dates.length) continue;
 
-    // 一覧の他イベント、連絡先や主催者住所を会場として採用しない。
+    // 明示された会場がある場合は当該自治体を優先しつつ9市町村全体から照合（例：藤崎町告知で会場が弘前市HLS弘前）
+    const orderedVenues = item.venue
+      ? [
+          ...store.venues.filter(v => v.municipalityCode === item.municipality),
+          ...store.venues.filter(v => v.municipalityCode !== item.municipality),
+        ]
+      : store.venues.filter(v => v.municipalityCode === item.municipality);
     const loc = await resolveEventLocation({
       rawText: item.venue || item.text.slice(0, 600), rawVenueName: item.venue,
-      hintedMunicipality: item.municipality, venues: store.venues.filter(v => v.municipalityCode === item.municipality),
+      hintedMunicipality: item.municipality, venues: orderedVenues,
       defaultVenueId: item.venue ? undefined : params.defaultVenueId,
       enableExternalGeocoding: false,
     });

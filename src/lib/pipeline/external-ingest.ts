@@ -34,7 +34,7 @@ export interface ExternalIngestItemResult {
   title?: string;
 }
 
-const DEFAULT_OPTIN_HASHTAGS = ["弘前イベントマップ", "弘前周辺イベントマップ", "津軽イベントマップ", "弘前イベント掲載"];
+const DEFAULT_OPTIN_HASHTAGS = ["弘前周辺イベントマップ", "弘前イベントマップ", "津軽イベントマップ", "弘前イベント掲載"];
 const DEFAULT_OPTOUT_HASHTAGS = ["フォロワー限定", "掲載不要", "身内向け", "クローズド", "常連限定"];
 
 /** CSV (1行目ヘッダー) を ExternalIngestItem[] へパース */

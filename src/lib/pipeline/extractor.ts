@@ -170,7 +170,7 @@ const NON_EVENT_DATE_LABEL =
   /(更新|掲載|公開|作成|投稿|発行|登録)日|最終更新|締切|締め切り|〆切|申込(み)?(期間|期限|締|開始)|申し込み(期間|期限|締|開始)|応募(期間|期限|締)|受付(期間|期限|締|開始)|募集(期間|期限)|支払(い)?期限|提出期限/;
 
 /** 開催日を示すラベル */
-const EVENT_DATE_LABEL = /日時|開催日|開催期間|日程|期日|とき|期間|会期|日にち|開催|販売(?:は|日|開始)|スタート/;
+const EVENT_DATE_LABEL = /日時|開催日|開催期間|日程|期日|とき|期間|会期|日にち|開催|運行日|オープン|セレモニー/;
 
 interface DateCandidate {
   year: number;
@@ -244,8 +244,14 @@ function selectEventDate(normalized: string, ref: Date): DateCandidate | null {
 
     const before = labelContextBefore(normalized, index);
     if (NON_EVENT_DATE_LABEL.test(before) || /^[ \t]*(?:更新|掲載|投稿日|公開日)/.test(normalized.slice(candidate.end))) continue;
+    const afterImmediate = normalized.slice(candidate.end, candidate.end + 12);
+    const hasWeekday = /^\s*[(（][日月火水木金土]/.test(afterImmediate);
+    const isBareDotDate = /^20\d{2}\.\d{1,2}\.\d{1,2}$/.test(m[0].trim()) && !hasWeekday;
     const priority = /会期|開催期間|点灯期間|^【?期間/.test(before) ? 4 :
-      /日時|開催日|日程|期日/.test(before) ? 3 : EVENT_DATE_LABEL.test(before) ? 2 : 1;
+      /日時|開催日|日程|期日|運行日/.test(before) ? 3 :
+      EVENT_DATE_LABEL.test(before) ? 2 :
+      hasWeekday ? 1.5 :
+      isBareDotDate ? 0.5 : 1;
     if (priority > score) {
       best = candidate;
       score = priority;
@@ -255,9 +261,12 @@ function selectEventDate(normalized: string, ref: Date): DateCandidate | null {
 }
 
 function extractTimes(normalized: string): { start: string; end: string | null } | null {
-  // 開場や整理券配布を開演時刻にしない。次の公演の時刻も混ぜない。
-  const curtain = normalized.match(/開演\s*[:：]?\s*(\d{1,2}:\d{2}|(?:午前|午後)?\s*\d{1,2}時(?:\d{1,2}分)?)(?:\s*終演\s*[:：]?\s*(\d{1,2}:\d{2}|\d{1,2}時(?:\d{1,2}分)?))?/);
+  // 開場・受付・整理券配布を開演／開会時刻にしない。次の公演の時刻も混ぜない。
+  const curtain = normalized.match(/(?:開演|開会式?|スタート)\s*[:：]?\s*(\d{1,2}:\d{2}|(?:午前|午後)?\s*\d{1,2}時(?:\d{1,2}分)?)(?:\s*(?:終演|終了)\s*[:：]?\s*(\d{1,2}:\d{2}|\d{1,2}時(?:\d{1,2}分)?))?/);
   if (curtain) normalized = curtain[1] + (curtain[2] ? "〜" + curtain[2] : "");
+  // 受付時間だけの注記を除外（他に開始時刻がある場合）
+  const withoutReception = normalized.replace(/受付(?:時間|開始)?\s*[:：]?\s*(?:午前|午後)?\s*\d{1,2}[:時]\d{0,2}分?(?:\s*[〜~\-ー～から]\s*(?:午前|午後)?\s*\d{1,2}[:時]\d{0,2}分?)?/g, "");
+  if (withoutReception.match(/\d{1,2}[:時]/)) normalized = withoutReception;
   normalized = normalized.replace(/から/g, "〜");
   // コロン時刻（18:30〜20:30）
   const colonRange = normalized.match(/(\d{1,2}):(\d{2})\s*[〜~\-ー～]\s*(\d{1,2}):(\d{2})/);
@@ -329,10 +338,13 @@ export function parseJapaneseDateAndTime(text: string, referenceIso: string): Pa
   }
 
   const startKey = `${year}-${pad2(month)}-${pad2(day)}`;
-  // 別の日付・申込・連絡先・注記の時刻を借りない。
+  // 別の日付・申込・連絡先・注記・施設営業時間の時刻を借りない。
   const after = normalized.slice(matchEnd + (rangeMatch?.[0].length ?? 0));
-  const near = after.slice(0, 240).split(/※|申込|締切|問い合わせ|配布日時|(?:\d{1,2}月\d{1,2}日)/)[0];
-  const explicitTime = normalized.match(/(?:開催時間|点灯時間|開館時間|^時間)[】:\s]*([^\n※]+)/m)?.[1];
+  const near = after.slice(0, 240).split(/※|申込|締切|問い合わせ|配布日時|営業時間|開館時間|休館日|利用時間|イベント一覧へ|(?:\d{1,2}月\d{1,2}日)/)[0];
+  const explicitPattern = endDate
+    ? /(?:開催時間|点灯時間|運行時間|開館時間|^時間)[】:\s]*([^\n※]+)/m
+    : /(?:開催時間|点灯時間|運行時間|^時間)[】:\s]*([^\n※]+)/m;
+  const explicitTime = normalized.match(explicitPattern)?.[1];
   const times = extractTimes(near) ?? (explicitTime ? extractTimes(explicitTime) : null);
 
   if (endDate) {
@@ -386,7 +398,7 @@ export function parseOfficialDates(text: string, referenceIso: string): ParsedJa
   // 日付の直後に複数の開演時刻が続く公演。別日程の段落までは読まない。
   const slotText = tail.split(/※|申込|問い合わせ|\d{1,2}月\d{1,2}日/)[0].slice(0, 200);
   const shows = slotText.match(/開演\s*:?\s*\d{1,2}:\d{2}(?:\s*終演\s*:?\s*\d{1,2}:\d{2})?/g);
-  const clocks = slotText.match(/[➀➁➂➃➄]\s*\d{1,2}:\d{2}/g);
+  const clocks = slotText.match(/[①②③④⑤➀➁➂➃➄]\s*\d{1,2}:\d{2}(?:\s*[〜~\-ー～]\s*\d{1,2}:\d{2})?/g);
   const slots = shows?.length ? shows : clocks;
   if (days.length === 1 && !slots?.length) return [first];
   return days.flatMap(day => (slots ?? [slotText]).map(slot =>

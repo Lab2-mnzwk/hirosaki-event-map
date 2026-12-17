@@ -88,25 +88,31 @@ export async function resolveEventLocation(params: {
     }
   }
 
-  // Step 2: ローカル会場マスター辞書照合
-  for (const venue of params.venues) {
-    const candidates = [venue.name, ...venue.aliases].map(normalizeVenueName).filter((c) => c.length >= 2);
-    const matched = candidates.find((c) => normalizedCombined.includes(c));
-    if (matched) {
-      notes.push(`会場マスター辞書「${venue.name}」と一致`);
-      return {
-        status: "resolved",
-        municipalityCode: venue.municipalityCode,
-        outsideAreaName: null,
-        venueId: venue.id,
-        venueName: venue.name,
-        address: venue.address,
-        latitude: venue.latitude,
-        longitude: venue.longitude,
-        locationSource: "master_dict",
-        notes,
-      };
+  // Step 2: ローカル会場マスター辞書照合（明示された会場名・住所を本文より優先する）
+  const normalizedVenueField = normalizeVenueName(`${params.rawVenueName ?? ""} ${params.rawAddress ?? ""}`);
+  const matchVenueIn = (haystack: string) => {
+    if (!haystack) return null;
+    for (const venue of params.venues) {
+      const candidates = [venue.name, ...venue.aliases].map(normalizeVenueName).filter((c) => c.length >= 2);
+      if (candidates.some((c) => haystack.includes(c))) return venue;
     }
+    return null;
+  };
+  const matchedVenue = matchVenueIn(normalizedVenueField) ?? matchVenueIn(normalizedCombined);
+  if (matchedVenue) {
+    notes.push(`会場マスター辞書「${matchedVenue.name}」と一致`);
+    return {
+      status: "resolved",
+      municipalityCode: matchedVenue.municipalityCode,
+      outsideAreaName: null,
+      venueId: matchedVenue.id,
+      venueName: matchedVenue.name,
+      address: matchedVenue.address,
+      latitude: matchedVenue.latitude,
+      longitude: matchedVenue.longitude,
+      locationSource: "master_dict",
+      notes,
+    };
   }
 
   // Step 2.5: 旧町村名・地域通称キーワードからの自治体推定

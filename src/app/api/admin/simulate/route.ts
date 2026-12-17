@@ -10,7 +10,7 @@ import { requireAdmin } from "@/lib/auth/admin-session";
 const simulateSchema = z.object({
   caption: z.string().min(5),
   collectionMode: z.enum(["hashtag_optin_only", "all_public_with_optout", "manual_only"]).default("hashtag_optin_only"),
-  optinHashtags: z.array(z.string()).default(["弘前イベントマップ", "弘前周辺イベントマップ"]),
+  optinHashtags: z.array(z.string()).default(["弘前周辺イベントマップ", "弘前イベントマップ"]),
   optoutHashtags: z.array(z.string()).default(["フォロワー限定", "掲載不要", "身内向け", "クローズド"]),
   defaultVenueId: z.string().optional().nullable(),
   enableExternalGeocoding: z.boolean().default(false),

@@ -10,7 +10,7 @@ const registerSchema = z.object({
   igUsername: z.string().max(60).optional().nullable(),
   igAccountType: z.enum(["BUSINESS", "CREATOR", "PERSONAL", "UNKNOWN"]).default("BUSINESS"),
   igCollectionMode: z.enum(["hashtag_optin_only", "all_public_with_optout", "manual_only"]).default("hashtag_optin_only"),
-  optinHashtags: z.array(z.string()).default(["弘前イベントマップ", "弘前周辺イベントマップ"]),
+  optinHashtags: z.array(z.string()).default(["弘前周辺イベントマップ", "弘前イベントマップ"]),
   optoutHashtags: z.array(z.string()).default(["フォロワー限定", "掲載不要", "身内向け"]),
   genres: z.array(z.string()).default([]),
   primaryMunicipalities: z.array(z.string()).min(1),

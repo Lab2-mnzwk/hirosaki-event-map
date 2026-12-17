@@ -106,7 +106,7 @@ const SAMPLE_WEBHOOK_JSON = JSON.stringify(
   2
 );
 
-const MUSE_PROMPT_TEMPLATE = `Instagramでハッシュタグ「#弘前イベントマップ」（または「#弘前周辺イベントマップ」）が付いた直近7日間の公開投稿を集めてください。
+const MUSE_PROMPT_TEMPLATE = `Instagramでハッシュタグ「#弘前周辺イベントマップ」（または「#弘前イベントマップ」）が付いた直近7日間の公開投稿を集めてください。
 プライバシー配慮のため、投稿者名や本文全文は送らず、以下の最小項目のみJSON形式でまとめてください：
 - postUrl（元投稿URL）
 - postedAt（投稿日時 ISO8601）
@@ -119,10 +119,10 @@ const MUSE_PROMPT_TEMPLATE = `Instagramでハッシュタグ「#弘前イベン�
 
 const GUARDRAIL_PRESETS = [
   {
-    label: "1. 一般公開マルシェ（#弘前イベントマップあり）",
+    label: "1. 一般公開マルシェ（#弘前周辺イベントマップあり）",
     mode: "hashtag_optin_only" as IgCollectionMode,
     caption:
-      "【冬のこみせクラフト市】\n12月24日 10:00〜15:30\n会場：中町こみせ通り 松の湯交流館\n入場無料・親子向けワークショップあり！\n#弘前イベントマップ #黒石市",
+      "【冬のこみせクラフト市】\n12月24日 10:00〜15:30\n会場：中町こみせ通り 松の湯交流館\n入場無料・親子向けワークショップあり！\n#弘前周辺イベントマップ #黒石市",
   },
   {
     label: "2. フォロワー限定＋DM場所案内（Layer 2 除外）",
@@ -639,7 +639,7 @@ export default function AdminDashboardPage() {
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               className="w-full font-mono text-xs p-3 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white"
-              placeholder={'外部AIが出力した JSON / CSV / Markdown を貼り付けてください。\n例: { "sourceAgent": "muse_ai", "items": [ { "postUrl": "https://www.instagram.com/p/...", "title": "...", "summary": "...", "hashtags": ["#弘前イベントマップ"], "visibility": "open_public" } ] }'}
+              placeholder={'外部AIが出力した JSON / CSV / Markdown を貼り付けてください。\n例: { "sourceAgent": "muse_ai", "items": [ { "postUrl": "https://www.instagram.com/p/...", "title": "...", "summary": "...", "hashtags": ["#弘前周辺イベントマップ"], "visibility": "open_public" } ] }'}
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -650,7 +650,7 @@ export default function AdminDashboardPage() {
                   onChange={(e) => setImportRequireTag(e.target.checked)}
                   className="accent-[#162a42]"
                 />
-                <span>オプトインタグ（#弘前イベントマップ / #弘前周辺イベントマップ）を必須チェックする（推奨）</span>
+                <span>オプトインタグ（#弘前周辺イベントマップ / #弘前イベントマップ）を必須チェックする（推奨）</span>
               </label>
 
               <button
@@ -943,7 +943,7 @@ export default function AdminDashboardPage() {
                 onClick={() => {
                   const origin = typeof window !== "undefined" ? window.location.origin : "https://hirosaki-event-map.lab-2.jp";
                   navigator.clipboard?.writeText(
-                    `【イベント掲載のご案内】弘前市および隣接8市町村（黒石・平川・大鰐・藤崎・板柳・鶴田・つがる・西目屋）で開催される一般公開イベントを地図上で紹介しています（${origin}）。\n掲載OKの告知投稿に「#弘前イベントマップ」を付けて投稿いただくと、要約・日時・会場と元投稿へのリンクをマップへ掲載します（フォロワー限定・身内向け投稿は対象外です）。\n連携登録はこちら：${origin}/register`
+                    `【イベント掲載のご案内】弘前市および隣接8市町村（黒石・平川・大鰐・藤崎・板柳・鶴田・つがる・西目屋）で開催される一般公開イベントを地図上で紹介しています（${origin}）。\n掲載OKの告知投稿に「#弘前周辺イベントマップ」（#弘前イベントマップ も可）を付けて投稿いただくと、要約・日時・会場と元投稿へのリンクをマップへ掲載します（フォロワー限定・身内向け投稿は対象外です）。\n連携登録はこちら：${origin}/register`
                   );
                   showToast("主催者募集・SNS周知用の案内文をコピーしました。");
                 }}

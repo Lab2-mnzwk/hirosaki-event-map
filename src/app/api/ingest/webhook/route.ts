@@ -35,11 +35,11 @@ export async function GET() {
     privacyDesign: {
       minimizedModeSupported: true,
       guardrailPolicy:
-        "標準タグ（#弘前イベントマップ 等）必須・送信側からの変更不可。Webhook経由の投稿は全件管理者レビュー後に公開。",
+        "標準タグ（#弘前周辺イベントマップ / #弘前イベントマップ 等）必須・送信側からの変更不可。Webhook経由の投稿は全件管理者レビュー後に公開。",
       visibilityField:
         "items[].visibility に open_public / community_limited / unclear を送ってください（元投稿の全文・画像を見た外部AIの判定）。minimizedMode では必須推奨。",
       note: "投稿者名や全文を省き、要約・開催日時・会場・元投稿URL・オプトインハッシュタグのみの最小送信に対応しています。",
-      defaultOptinHashtags: ["弘前イベントマップ", "弘前周辺イベントマップ"],
+      defaultOptinHashtags: ["弘前周辺イベントマップ", "弘前イベントマップ"],
       autoExcludedExpressions: ["フォロワー限定", "常連限定", "会員限定", "身内向け", "DMで場所案内"],
     },
     samplePayload: {
@@ -51,7 +51,7 @@ export async function GET() {
           title: "こみせ冬のクラフト市",
           summary: "12月20日 10:00〜15:00 黒石市中町こみせ通り松の湯交流館で開催。入場無料。",
           venueHint: "中町こみせ通り 松の湯交流館",
-          hashtags: ["弘前イベントマップ"],
+          hashtags: ["弘前周辺イベントマップ"],
           minimizedMode: true,
           visibility: "open_public",
         },

@@ -12,7 +12,7 @@ export default function RegisterOrganizerPage() {
   const [igUsername, setIgUsername] = useState("");
   const [igAccountType, setIgAccountType] = useState<IgAccountType>("BUSINESS");
   const igCollectionMode: IgCollectionMode = "hashtag_optin_only";
-  const [optinTags, setOptinTags] = useState("弘前イベントマップ, 弘前周辺イベントマップ");
+  const [optinTags, setOptinTags] = useState("弘前周辺イベントマップ, 弘前イベントマップ");
   const [optoutTags, setOptoutTags] = useState("フォロワー限定, 掲載不要, 身内向け, クローズド");
   const [copiedGuide, setCopiedGuide] = useState(false);
   const [selectedMunis, setSelectedMunis] = useState<MunicipalityCode[]>(["hirosaki"]);
@@ -93,11 +93,11 @@ export default function RegisterOrganizerPage() {
       </div>
       <div className="rounded-2xl p-4 bg-emerald-50 text-emerald-950 space-y-3 border border-emerald-200">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <strong className="flex items-center gap-1"><ShieldCheck size={18} />#弘前イベントマップ</strong>
+          <strong className="flex items-center gap-1"><ShieldCheck size={18} />#弘前周辺イベントマップ</strong>
           <button type="button" className="flex items-center gap-1 rounded-lg min-h-11 px-3 bg-white border border-emerald-300 font-bold text-xs"
             onClick={async () => {
               try {
-                await navigator.clipboard.writeText("#弘前イベントマップ");
+                await navigator.clipboard.writeText("#弘前周辺イベントマップ");
                 setCopiedGuide(true);
                 setTimeout(() => setCopiedGuide(false), 2500);
               } catch {
@@ -199,7 +199,7 @@ export default function RegisterOrganizerPage() {
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900">なりすまし・誤収集防止</span>
             </div>
             <p className="text-[11px] text-slate-700 leading-relaxed">
-              指定ハッシュタグ（<strong>#弘前イベントマップ</strong>）を付けた投稿<strong>だけ</strong>を収集します。タグを付けていない普段の告知やフォロワー向け発信は拾われません。
+              指定ハッシュタグ（<strong>#弘前周辺イベントマップ</strong> ※<code>#弘前イベントマップ</code> も自動受理）を付けた投稿<strong>だけ</strong>を収集します。タグを付けていない普段の告知やフォロワー向け発信は拾われません。
             </p>
             <p className="text-[11px] text-slate-600 leading-relaxed">
               ※ご自身が管理するアカウントのみ申請してください。初回承認前に Instagram DM 等でご本人確認を行う場合があります。
