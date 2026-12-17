@@ -385,6 +385,9 @@ export default function SubmitEventPage() {
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
               />
             </label>
+            <p className="sm:col-span-2 text-[11px] text-slate-500 leading-relaxed">
+              ※主な会場一覧にない場所は、地図上で開催市町村の中心付近（「おおよその位置」）に表示されます。正確な会場名・住所は詳細画面と「Googleマップで開く」リンクから確認できます。
+            </p>
           </div>
         )}
 

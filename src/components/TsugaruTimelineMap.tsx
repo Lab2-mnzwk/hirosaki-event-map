@@ -427,6 +427,9 @@ export default function TsugaruTimelineMap({
             </span>
             中止・延期
           </span>
+          <span className="w-full text-[10px] text-slate-500 leading-snug pt-0.5 border-t border-slate-100">
+            ※主要施設以外は「おおよその位置（市町村中心付近）」表示になる場合があります
+          </span>
         </div>
 
         <div className="inline-flex max-w-full flex-wrap max-lg:[&>button]:min-h-11 self-start bg-white/94 backdrop-blur-md border border-slate-200 rounded-lg p-0.5 shadow-xs text-[11px]">

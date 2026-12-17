@@ -108,8 +108,12 @@ export default function GuidePage() {
             よりご連絡ください）。
           </li>
           <li>
+            <strong>地図上のピンの位置について：</strong>
+            9市町村の主要施設（約50施設）は正確な位置へピンを表示しますが、未登録の店舗・公民館・屋外会場などは、開催市町村の中心付近に「おおよその位置」として表示される場合があります。お出かけ前に詳細画面の「Googleマップで開く」や一次情報で正確な会場をご確認ください。
+          </li>
+          <li>
             <strong>自動抽出の読み取りズレ：</strong>
-            公的サイト等からの自動抽出のため、まれに時刻や会場ピンの位置にズレが生じることがあります。お気づきの点があれば
+            公的サイト等からの自動抽出のため、まれに時刻や会場にズレが生じることがあります。お気づきの点や、地図へ追加してほしい定番会場があれば
             <a
               href={LAB2_CONTACT_URL}
               target="_blank"
@@ -176,6 +180,22 @@ export default function GuidePage() {
                 イベント投稿フォーム
               </Link>{" "}
               から1件ずつ申請いただけます（複数日開催にも対応・運営が確認のうえ掲載します）。Instagram告知文を貼り付けて自動入力することもできます。
+            </dd>
+          </div>
+
+          <div className="py-3 space-y-1">
+            <dt className="font-bold text-[#162a42]">Q. 地図のピンが実際の会場とずれていることがあるのはなぜですか？</dt>
+            <dd className="text-slate-600 leading-relaxed">
+              現在は9市町村の主要施設（約50施設）を登録した会場辞書で座標を割り当てています。辞書に未登録の店舗や地域施設などは、開催市町村の中心付近に「おおよその位置」として仮表示されます（詳細画面やツールチップにも注記が出ます）。定番会場の追加リクエストは
+              <a
+                href={LAB2_CONTACT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-bold text-[#162a42]"
+              >
+                お問い合わせフォーム ↗
+              </a>
+              よりお寄せください。
             </dd>
           </div>
 
