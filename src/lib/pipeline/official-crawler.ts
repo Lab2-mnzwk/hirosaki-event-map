@@ -45,7 +45,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "hirosaki",
     sourceId: "os-hirosaki-city",
-    organizerLabel: "弘前市・主要拠点公式（実巡回取得）",
+    organizerLabel: "弘前市・主要拠点公式",
     attributionText: "出典：弘前市・ヒロロ・弘前観光コンベンション協会",
     indexUrls: [
       "https://www.hiroro.co.jp/",
@@ -63,7 +63,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "kuroishi",
     sourceId: "os-kuroishi",
-    organizerLabel: "黒石市・黒石観光協会・松の湯交流館（実巡回取得）",
+    organizerLabel: "黒石市・黒石観光協会・松の湯交流館",
     attributionText: "出典：黒石市・黒石観光協会・松の湯交流館",
     indexUrls: [
       "https://www.kuroishi-matsunoyu.jp/category/info/",
@@ -78,7 +78,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "hirakawa",
     sourceId: "os-hirakawa",
-    organizerLabel: "平川市・平川市観光協会（実巡回取得）",
+    organizerLabel: "平川市・平川市観光協会",
     attributionText: "出典：平川市・平川市観光協会",
     indexUrls: [
       "https://www.city.hirakawa.lg.jp/",
@@ -91,7 +91,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "owani",
     sourceId: "os-owani",
-    organizerLabel: "大鰐温泉観光協会・弘南鉄道・鰐come（実巡回取得）",
+    organizerLabel: "大鰐温泉観光協会・弘南鉄道・鰐come",
     attributionText: "出典：大鰐温泉観光協会・弘南鉄道・鰐come",
     indexUrls: [
       "https://konantetsudo.jp/",
@@ -107,7 +107,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "fujisaki",
     sourceId: "os-fujisaki",
-    organizerLabel: "ふじさき観光・藤崎町（実巡回取得）",
+    organizerLabel: "ふじさき観光・藤崎町",
     attributionText: "出典：ふじさき観光（藤崎町）・藤崎町公式サイト",
     indexUrls: [
       "https://www.fujisaki-kanko.jp/",
@@ -119,7 +119,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "itayanagi",
     sourceId: "os-itayanagi",
-    organizerLabel: "板柳町公式（実巡回取得）",
+    organizerLabel: "板柳町公式",
     attributionText: "出典：板柳町公式サイト",
     indexUrls: ["https://www.town.itayanagi.aomori.jp/info/index.php"],
     allowedHosts: ["www.town.itayanagi.aomori.jp"],
@@ -128,7 +128,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "tsuruta",
     sourceId: "os-tsuruta",
-    organizerLabel: "鶴田町公式・メデタイ・ツルタ（実巡回）",
+    organizerLabel: "鶴田町公式・メデタイ・ツルタ",
     attributionText: "出典：鶴田町公式サイト・メデタイ・ツルタ",
     indexUrls: [
       "https://www.town.tsuruta.lg.jp/",
@@ -142,7 +142,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "tsugaru",
     sourceId: "os-tsugaru",
-    organizerLabel: "つがる市公式・つがる市立図書館（実巡回取得）",
+    organizerLabel: "つがる市公式・つがる市立図書館",
     attributionText: "出典：つがる市公式サイト・つがる市立図書館",
     indexUrls: [
       "https://tsugaru-city-lib.sakura.ne.jp/",
@@ -155,7 +155,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "nishimeya",
     sourceId: "os-nishimeya-vc",
-    organizerLabel: "西目屋村・道の駅津軽白神・白神山地ビジターセンター（実巡回）",
+    organizerLabel: "西目屋村・道の駅津軽白神・白神山地ビジターセンター",
     attributionText: "出典：西目屋村・道の駅津軽白神・白神山地ビジターセンター",
     indexUrls: [
       "https://www.tsugaru-shirakami.com/",
@@ -390,12 +390,12 @@ export function markMissingFromSource(
   seenIds: Set<string>,
   kind: "missing" | "gone"
 ): number {
-  const nowMs = Date.now();
+  const cutoffMs = kind === "gone" ? Date.now() - 7 * 86_400_000 : Date.now();
   let affected = 0;
   for (const ev of store.events) {
     if (!isCrawlerManagedEvent(ev) || ev.primarySourceUrl !== url || seenIds.has(ev.id)) continue;
     if (ev.publishStatus === "archived" || ev.publishStatus === "excluded_private") continue;
-    if (new Date(ev.lastEndAt ?? ev.firstStartAt).getTime() < nowMs) continue;
+    if (new Date(ev.lastEndAt ?? ev.firstStartAt).getTime() < cutoffMs) continue;
 
     affected++;
     ev.missedCrawlCount = (ev.missedCrawlCount ?? 0) + 1;
@@ -739,6 +739,12 @@ export async function crawlSingleOfficialPage(params: {
   // 未読・部分取得を取り下げ扱いにしない。月替わりする一覧には詳細ページの消失判定を適用しない。
   if (!schedule && parsedCount > 0 && parsedCount === items.length && !bodyText.includes("�")) {
     markMissingFromSource(store, url, seen, "missing");
+  } else if (
+    (schedule?.parserKey === "aeon_tsugaru" || schedule?.parserKey === "sakurano_hirosaki") &&
+    parsedCount > 0 &&
+    !bodyText.includes("\uFFFD")
+  ) {
+    markMissingFromSource(store, url, seen, "gone");
   }
   result.upsertedIds = [...seen];
   result.extractedCount = seen.size;

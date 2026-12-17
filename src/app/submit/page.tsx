@@ -329,7 +329,7 @@ export default function SubmitEventPage() {
           </label>
 
           <label className="block space-y-1">
-            <span className="text-xs font-bold text-slate-700">主要会場から選択（任意）</span>
+            <span className="text-xs font-bold text-slate-700">主な会場から選択（選択中の市町村・任意）</span>
             <select
               value={venueId}
               onChange={(e) => setVenueId(e.target.value)}
@@ -372,7 +372,7 @@ export default function SubmitEventPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label className="block space-y-1">
-            <span className="text-xs font-bold text-slate-700">元投稿 / 公式案内 URL（任意）</span>
+            <span className="text-xs font-bold text-slate-700">公式ページ・SNS投稿のURL（任意）</span>
             <input
               type="url"
               value={sourceUrl}
@@ -385,11 +385,14 @@ export default function SubmitEventPage() {
           <div className="space-y-1">
             <span className="text-xs font-bold text-slate-700 block">参加費</span>
             <div className="flex items-center gap-3">
-              <label className="inline-flex items-center gap-1.5 text-xs">
+              <label className="inline-flex items-center gap-1.5 text-xs shrink-0">
                 <input
                   type="checkbox"
                   checked={isFree}
-                  onChange={(e) => setIsFree(e.target.checked)}
+                  onChange={(e) => {
+                    setIsFree(e.target.checked);
+                    if (e.target.checked && /^\d/.test(priceText.trim())) setPriceText("");
+                  }}
                   className="accent-[#162a42]"
                 />
                 無料
@@ -397,8 +400,12 @@ export default function SubmitEventPage() {
               <input
                 type="text"
                 value={priceText}
-                onChange={(e) => setPriceText(e.target.value)}
-                placeholder="例：入場無料（体験500円）"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPriceText(val);
+                  if (/[1-9]\d*\s*円/.test(val) && !/無料/.test(val)) setIsFree(false);
+                }}
+                placeholder={isFree ? "無料（有料体験等がある場合のみ記入）" : "例：500円 / 大人1,000円"}
                 className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl"
               />
             </div>
@@ -413,7 +420,7 @@ export default function SubmitEventPage() {
             className="mt-1 accent-[#162a42]"
           />
           <span className="text-xs text-slate-700 leading-relaxed">
-            <strong>【必須】</strong>このイベントは一般公開イベントであり、フォロワー限定・会員限定・身内向けのクローズド企画ではありません。
+            <strong>【必須】</strong>どなたでも参加・閲覧できる一般公開イベントです（フォロワー限定・会員限定・身内向けなどの非公開イベントではありません）。
           </span>
         </label>
 
@@ -422,7 +429,7 @@ export default function SubmitEventPage() {
           disabled={submitting}
           className="w-full py-2.5 rounded-xl bg-[#162a42] hover:bg-[#1e3a5f] text-white text-sm font-bold transition-colors disabled:opacity-50"
         >
-          {submitting ? "送信中..." : "単発イベントを投稿申請する"}
+          {submitting ? "送信中..." : "イベントの掲載を申請する"}
         </button>
       </form>
     </div>

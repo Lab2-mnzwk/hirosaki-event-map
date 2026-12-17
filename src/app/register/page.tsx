@@ -84,17 +84,19 @@ export default function RegisterOrganizerPage() {
 
   return (
     <div className="public-entry max-w-3xl mx-auto w-full px-4 py-5 sm:py-8 space-y-5">
-      <div className="space-y-3">
-        <h1 className="text-2xl font-bold">Instagramでイベントを掲載</h1>
-        <p className="text-sm leading-relaxed">定期的に告知するお店・団体の方向けです。公開のビジネス・クリエイターアカウントを申請し、承認後に一般向けの投稿で日時・会場をお知らせください。</p>
-        <Link href="/submit" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold underline underline-offset-4">
-          個人の方・今回だけの掲載は投稿フォームへ <ArrowRight size={16} />
+      <div className="space-y-2.5">
+        <h1 className="text-2xl font-bold text-[#162a42]">Instagramでイベントを掲載</h1>
+        <p className="text-sm text-slate-600 leading-relaxed">
+          お店や団体で継続的にイベント告知する方向けの登録です。承認後、Instagramの投稿に指定ハッシュタグを付けるだけで地図へ自動掲載されます。
+        </p>
+        <Link href="/submit" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-[#af3a24] underline underline-offset-4">
+          今回だけの掲載・個人アカウントの方はこちら（投稿フォーム） <ArrowRight size={16} />
         </Link>
       </div>
-      <div className="rounded-2xl p-4 bg-emerald-50 text-emerald-950 space-y-3 border border-emerald-200">
+      <div className="rounded-2xl p-4 bg-emerald-50 text-emerald-950 space-y-2 border border-emerald-200">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <strong className="flex items-center gap-1"><ShieldCheck size={18} />#弘前周辺イベントマップ</strong>
-          <button type="button" className="flex items-center gap-1 rounded-lg min-h-11 px-3 bg-white border border-emerald-300 font-bold text-xs"
+          <strong className="flex items-center gap-1.5 text-base"><ShieldCheck size={18} />#弘前周辺イベントマップ</strong>
+          <button type="button" className="flex items-center gap-1 rounded-lg min-h-10 px-3 bg-white border border-emerald-300 font-bold text-xs"
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText("#弘前周辺イベントマップ");
@@ -107,7 +109,9 @@ export default function RegisterOrganizerPage() {
             <Copy size={15} />{copiedGuide ? "コピーしました" : "タグをコピー"}
           </button>
         </div>
-        <p className="text-sm leading-relaxed">初期設定では指定タグ付きの告知だけが対象です。フォロワーや会員限定の投稿にはタグを付けないでください。</p>
+        <p className="text-xs text-emerald-900 leading-relaxed">
+          このタグを付けた投稿<strong>だけ</strong>を掲載します（<code>#弘前イベントマップ</code> も自動対応）。タグを付けていない普段の投稿やフォロワー向け発信は拾われません。
+        </p>
       </div>
 
       {successMsg && (
@@ -172,63 +176,66 @@ export default function RegisterOrganizerPage() {
           </label>
 
           <label className="block space-y-1">
-            <span className="text-xs font-bold text-slate-700">基本の開催拠点（場所記載省略時の補完用・任意）</span>
+            <span className="text-xs font-bold text-slate-700">主な開催場所（任意・場所省略時の補完用）</span>
             <select
               value={defaultVenueId}
               onChange={(e) => setDefaultVenueId(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
             >
               <option value="">指定なし（投稿ごとに判定）</option>
-              {SEED_VENUES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
+              {MUNICIPALITIES.map((m) => {
+                const venues = SEED_VENUES.filter((v) => v.municipalityCode === m.code);
+                if (venues.length === 0) return null;
+                return (
+                  <optgroup key={m.code} label={m.name}>
+                    {venues.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
             </select>
           </label>
         </div>
 
         {igAccountType === "PERSONAL" ? (
-          <p className="text-sm bg-amber-50 rounded-xl p-3">個人アカウントは手動投稿のみです。<Link className="underline font-bold" href="/submit">イベントを投稿する</Link></p>
-        ) : <>
-        <div className="space-y-2 pt-2 border-t border-slate-100">
-          <div className="text-xs font-bold text-slate-700">収集方式（明示タグ限定モード・安全運用）</div>
-          <div className="p-3.5 rounded-xl border border-[#2d6a4f] bg-emerald-50/70 space-y-1.5">
-            <div className="text-xs font-bold text-[#162a42] flex items-center justify-between gap-2">
-              <span>明示タグ限定モード（標準）</span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900">なりすまし・誤収集防止</span>
-            </div>
-            <p className="text-[11px] text-slate-700 leading-relaxed">
-              指定ハッシュタグ（<strong>#弘前周辺イベントマップ</strong> ※<code>#弘前イベントマップ</code> も自動受理）を付けた投稿<strong>だけ</strong>を収集します。タグを付けていない普段の告知やフォロワー向け発信は拾われません。
+          <p className="text-sm bg-amber-50 border border-amber-200 rounded-xl p-3">
+            個人アカウントはInstagramの仕様上、自動連携の対象外です。<Link className="underline font-bold" href="/submit">イベント投稿フォーム</Link>から1件ずつお送りください（またはInstagram設定からプロアカウントへ無料切替すると自動連携できます）。
+          </p>
+        ) : (
+          <div className="space-y-2 pt-2 border-t border-slate-100">
+            <p className="text-xs text-slate-600 leading-relaxed">
+              ※ご自身が運営・管理しているアカウントをご申請ください。確認のため、初回承認前に Instagram DM でご連絡する場合があります。
             </p>
-            <p className="text-[11px] text-slate-600 leading-relaxed">
-              ※ご自身が管理するアカウントのみ申請してください。初回承認前に Instagram DM 等でご本人確認を行う場合があります。
-            </p>
+            <details className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-600">
+                詳細設定（掲載タグ・除外タグをカスタマイズする場合）
+              </summary>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-600">掲載対象にするタグ（カンマ区切り）</span>
+                  <input
+                    type="text"
+                    value={optinTags}
+                    onChange={(e) => setOptinTags(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-600">除外するタグ（最優先でスキップ）</span>
+                  <input
+                    type="text"
+                    value={optoutTags}
+                    onChange={(e) => setOptoutTags(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  />
+                </label>
+              </div>
+            </details>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <label className="block space-y-1">
-              <span className="text-[11px] font-semibold text-slate-600">掲載したい投稿に付けるタグ（カンマ区切り）</span>
-              <input
-                type="text"
-                value={optinTags}
-                onChange={(e) => setOptinTags(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
-              />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-[11px] font-semibold text-slate-600">除外ハッシュタグ（常に最優先でスキップ）</span>
-              <input
-                type="text"
-                value={optoutTags}
-                onChange={(e) => setOptoutTags(e.target.value)}
-                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
-              />
-            </label>
-          </div>
-        </div>
-
-        </>}
+        )}
         {/* 主な活動市町村（9市町村） */}
         <div className="space-y-2 pt-2 border-t border-slate-100">
           <div className="text-xs font-bold text-slate-700">主な活動市町村（複数選択可・全9市町村） *</div>
@@ -263,7 +270,7 @@ export default function RegisterOrganizerPage() {
               className="mt-1 accent-[#162a42]"
             />
             <span className="text-xs text-slate-700 leading-relaxed">
-              <strong>【必須】掲載許諾：</strong>対象投稿の要約作成・開催日時および会場情報の転載・元投稿（Instagram パーマリンク）へのリンク掲載に同意します。掲載停止を希望する場合はいつでも取り下げ可能です。
+              <strong>【必須】掲載への同意：</strong>指定タグ付き投稿の要約・日時・会場と、元のInstagram投稿へのリンクをこのマップに掲載することに同意します（掲載停止はいつでも可能です）。
             </span>
           </label>
 
@@ -275,7 +282,7 @@ export default function RegisterOrganizerPage() {
               className="mt-1 accent-[#162a42]"
             />
             <span className="text-xs text-slate-600 leading-relaxed">
-              <strong>【任意】サムネイル一時キャッシュ許諾：</strong>一覧カード表示用に軽量リサイズしたサムネイル画像をサーバーへ一時保存し、イベント終了7日後に自動削除することに同意します（未同意の場合はテキスト＋元投稿リンクのみ表示されます）。
+              <strong>【任意】画像表示の許可：</strong>一覧カード用に投稿画像を小さく表示することに同意します（イベント終了7日後に自動削除。チェックなしでもテキストと元投稿リンクで掲載されます）。
             </span>
           </label>
         </div>

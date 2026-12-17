@@ -45,7 +45,7 @@ export function TimelineScrubber({
 
   return (
     <section aria-label="開催日タイムライン" className="bg-white border-t border-slate-200 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:px-4">
-      <div ref={track} className="relative flex gap-1 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:thin]">
+      <div ref={track} className="relative flex gap-1 overflow-x-auto overscroll-x-contain pb-2 mb-1 [scrollbar-width:thin]">
         {days.map(({ key, official, local, events }, index) => {
           const label = formatJstDateLabel(key);
           const selected = index >= first && index <= last;

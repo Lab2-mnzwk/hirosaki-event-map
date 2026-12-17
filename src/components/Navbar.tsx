@@ -47,16 +47,21 @@ export function Navbar() {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
+            const isAdmin = item.href === "/admin";
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setMenuOpen(false)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex max-lg:min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
+                className={`flex max-lg:min-h-11 items-center gap-1.5 rounded-lg whitespace-nowrap transition-colors ${
+                  isAdmin ? "lg:ml-2 px-2 py-1 text-[11px] font-normal" : "px-3 py-1.5 text-xs sm:text-sm font-medium"
+                } ${
                   active
                     ? "bg-[#162a42] text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-[#162a42]"
+                    : isAdmin
+                      ? "text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-[#162a42]"
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />

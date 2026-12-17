@@ -278,8 +278,8 @@ function Explorer({ today }: { today: string }) {
             type="search" aria-label="会場・イベント名検索"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="会場・イベント名検索..."
-            className="pl-8 pr-3 py-1.5 text-base lg:text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#162a42]/20 w-full max-lg:min-h-11 lg:w-44"
+            placeholder="会場・イベント名で検索"
+            className="pl-8 pr-3 py-1.5 text-base lg:text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#162a42]/20 w-full max-lg:min-h-11 lg:w-48"
           />
         </div>
       </div>
@@ -323,14 +323,20 @@ function Explorer({ today }: { today: string }) {
         <h2 className="text-base font-bold text-[#162a42] leading-snug">
           {selectedEvent.title}
         </h2>
-        <p className="text-xs text-slate-500 mt-1">{selectedEvent.organizerName}</p>
+        <p className="text-xs text-slate-500 mt-1">
+          {selectedEvent.organizerName.replace(/（実巡回(?:取得)?）/g, "").trim()}
+        </p>
       </div>
 
-      <p className="text-sm text-slate-700 leading-relaxed bg-[#faf9f6] p-3 rounded-xl border border-slate-200/70">
-        {selectedEvent.summary}
-      </p>
+      {/* 日程と会場だけの機械的な重複要約は省略し、中身のある概要のみ表示 */}
+      {selectedEvent.summary &&
+        !/^(?:開催日|日時|期間|20\d{2}[年\/]).*会場[：:]/.test(selectedEvent.summary.trim()) && (
+          <p className="text-sm text-slate-700 leading-relaxed bg-[#faf9f6] p-3 rounded-xl border border-slate-200/70">
+            {selectedEvent.summary}
+          </p>
+        )}
 
-      <div className="space-y-2 text-xs text-slate-700">
+      <div className="space-y-2.5 text-xs text-slate-700">
         <div className="flex items-start gap-2">
           <Calendar className="w-4 h-4 text-[#162a42] shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
@@ -352,7 +358,7 @@ function Explorer({ today }: { today: string }) {
               )}
               {isApproximateLocation(selectedEvent) && (
                 <div className="mt-1 text-[11px] text-amber-700">
-                  ※会場の正確な位置を特定できていないため、地図上は市町村の中心付近に表示しています。会場は公式ページでご確認ください。
+                  ※おおよその位置（市町村中心付近）に表示しています。正確な場所は公式案内でご確認ください。
                 </div>
               )}
             </div>
@@ -363,10 +369,10 @@ function Explorer({ today }: { today: string }) {
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-2.5 min-h-11 rounded-lg bg-[#1a73e8] hover:bg-[#1557b0] text-white text-[11px] font-bold shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 min-h-10 rounded-lg bg-[#1a73e8] hover:bg-[#1557b0] text-white text-[11px] font-bold shadow-xs transition-colors"
               >
                 <Navigation className="w-3.5 h-3.5" />
-                <span>Googleマップで開く・経路を見る</span>
+                <span>Googleマップで開く</span>
                 <ExternalLink className="w-3 h-3 opacity-80" />
               </a>
             )}
@@ -380,29 +386,12 @@ function Explorer({ today }: { today: string }) {
         )}
       </div>
 
-      {selectedEvent.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {selectedEvent.tags.map((tag) => (
-            <span
-              key={tag}
-              className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600"
-            >
-              #{tag.replace(/^#/, "")}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* 一次情報確認の注意書き＆出典・送客リンク */}
-      <div className="pt-3 border-t border-slate-200 space-y-2.5">
-        <div className="rounded-xl bg-amber-50/80 border border-amber-200/80 p-2.5 text-[11px] text-amber-950 leading-relaxed">
-          なるべく誤情報が出ないよう配慮していますが、天候による中止や時間変更・定員締切などは追いきれない場合があります。
-          <strong className="font-bold">お出かけの際は、必ず下のリンク先（一次情報）で最新情報をご確認ください。</strong>
-        </div>
+      {/* 一次情報リンク（スクロール前に届きやすい位置へ配置） */}
+      <div className="pt-3 border-t border-slate-200 space-y-2">
         {selectedEvent.sources.length > 0 && (
-          <div className="space-y-2">
-            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              主催者・掲載元の情報（一次情報）
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold text-slate-500">
+              公式案内・掲載元（一次情報）
             </div>
             {selectedEvent.sources.map((src, idx) => (
               <a
@@ -414,21 +403,40 @@ function Explorer({ today }: { today: string }) {
               >
                 <span className="flex items-center gap-2 font-medium text-[#162a42]">
                   {src.sourceType.startsWith("official") ? (
-                    <Building2 className="w-4 h-4 text-[#2d6a4f]" />
+                    <Building2 className="w-4 h-4 text-[#2d6a4f] shrink-0" />
                   ) : (
-                    <Instagram className="w-4 h-4 text-[#c84b31]" />
+                    <Instagram className="w-4 h-4 text-[#c84b31] shrink-0" />
                   )}
-                  <span>{src.label}</span>
+                  <span>{src.label.replace(/（実巡回(?:取得)?）/g, "").trim()}</span>
                 </span>
                 <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </a>
             ))}
-            {selectedEvent.attributionText && (
-              <p className="text-[11px] text-slate-400">{selectedEvent.attributionText}</p>
-            )}
           </div>
         )}
+        <p className="rounded-lg bg-amber-50/70 border border-amber-200/70 px-2.5 py-2 text-[11px] text-amber-950 leading-relaxed">
+          天候や主催者都合で変更・中止になる場合があります。お出かけ前に上の公式案内（一次情報）で最新情報をご確認ください。
+        </p>
       </div>
+
+      {/* システム内部タグ（自治体実巡回・最小データ連携・via:*）は閲覧者へ非表示 */}
+      {(() => {
+        const publicTags = selectedEvent.tags.filter(
+          (t) => !/^(?:#)?(?:自治体実巡回|最小データ連携|via:.+)$/.test(t)
+        );
+        return publicTags.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {publicTags.map((tag) => (
+              <span
+                key={tag}
+                className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600"
+              >
+                #{tag.replace(/^#/, "")}
+              </span>
+            ))}
+          </div>
+        ) : null;
+      })()}
     </div>
   );
 
@@ -570,7 +578,7 @@ function Explorer({ today }: { today: string }) {
             </>
           )}
         </aside>
-        <div className="min-w-0 lg:col-span-8">
+        <div className={`min-w-0 lg:col-span-8 ${view === "list" ? "hidden lg:block" : ""}`}>
           <TimelineScrubber days={days} first={first} last={last} range={range}
             isPlaying={isPlaying} previewEnabled={previewEnabled}
             onSelectIndex={selectDate}
