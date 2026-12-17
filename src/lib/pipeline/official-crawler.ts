@@ -321,9 +321,8 @@ function decodeHtmlEntities(input: string): string {
 
 function htmlToStructuredText(html: string): { title: string; bodyText: string } {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const heading = /新着情報.*板柳町|お知らせタイトル.*ヒロロスクエア/.test(titleMatch?.[1] ?? "")
-    ? (html.match(/<h[12][^>]*>([^<]{3,120})<\/h[12]>/i)?.[1] ?? html.match(/<h3[^>]*>([^<]{3,120})<\/h3>/i)?.[1])
-    : undefined;
+  const heading = /新着情報.*板柳町/.test(titleMatch?.[1] ?? "")
+    ? html.match(/<h2[^>]*>([^<]+)<\/h2>/i)?.[1] : undefined;
   const rawTitle = decodeHtmlEntities(heading ?? titleMatch?.[1] ?? "")
     .replace(/^青森県鶴田町\s*[｜|]\s*/, "")
     .replace(/\s*[-–｜|\/／]\s*(イベント｜ヒロロ|弘前市|(?:一般社団法人)?黒石観光協会|黒石市|松の湯交流館|平川市観光協会|平川市|大鰐温泉観光協会|弘南鉄道(?:株式会社)?|つがる市立図書館|つがる市|板柳町|青森県鶴田町|鶴田町|メデタイ・ツルタ|西目屋村|道の駅「津軽白神」.*|白神山地ビジターセンター|青森県藤崎町.*|おしらせ).*$/, "")
