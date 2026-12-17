@@ -88,7 +88,7 @@ export default function GuidePage() {
           </li>
           <li>
             <strong>画像・PDFのみの告知は未対応があります：</strong>
-            広報誌PDFや、チラシ画像の中にだけ日時・会場が書かれた投稿は、現時点では自動読み取りできない場合があります。
+            広報誌PDFや、チラシ画像の中のみに日時・会場が書かれた投稿は、現時点では自動読み取りできない場合があります。
           </li>
           <li>
             <strong>自治体ごとの掲載件数の偏り：</strong>
@@ -164,7 +164,7 @@ export default function GuidePage() {
           <div className="py-3 space-y-1">
             <dt className="font-bold text-[#162a42]">Q. Instagramの普段の投稿やフォロワー限定告知は拾われませんか？</dt>
             <dd className="text-slate-600 leading-relaxed">
-              事前登録・承認されたアカウントのうち、指定ハッシュタグ（<code>#弘前周辺イベントマップ</code> または <code>#弘前イベントマップ</code>）を付けた投稿だけが対象です。タグのない投稿や、「フォロワー限定」「会員限定」「身内向け」等の記載がある投稿は収集しません。
+              事前登録・承認されたアカウントのうち、指定ハッシュタグ（<code>#弘前周辺イベントマップ</code> または <code>#弘前イベントマップ</code>）を付けた投稿のみが対象です。タグのない投稿や、「フォロワー限定」「会員限定」「身内向け」等の記載がある投稿は収集しません。
             </dd>
           </div>
 

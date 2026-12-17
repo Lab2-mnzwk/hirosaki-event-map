@@ -91,7 +91,7 @@ export default function RegisterOrganizerPage() {
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Link href="/submit" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-[#af3a24] underline underline-offset-4">
-            今回だけの掲載・個人アカウントの方はこちら（投稿フォーム） <ArrowRight size={16} />
+            今回のみの掲載・個人アカウントの方はこちら（投稿フォーム） <ArrowRight size={16} />
           </Link>
           <Link href="/guide" className="inline-flex min-h-10 items-center gap-1.5 text-xs font-bold text-slate-600 underline underline-offset-4 hover:text-[#162a42]">
             スライドで詳しい手順・注意点を見る <ArrowRight size={14} />
@@ -115,7 +115,7 @@ export default function RegisterOrganizerPage() {
           </button>
         </div>
         <p className="text-xs text-emerald-900 leading-relaxed">
-          このタグを付けた投稿<strong>だけ</strong>を掲載します（<code>#弘前イベントマップ</code> も自動対応）。タグを付けていない普段の投稿やフォロワー向け発信は拾われません。
+          このタグを付けた投稿<strong>のみ</strong>を掲載します（<code>#弘前イベントマップ</code> も自動対応）。タグを付けていない普段の投稿やフォロワー向け発信は拾われません。
         </p>
       </div>
 
