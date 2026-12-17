@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "不正なレビューアクションです。" }, { status: 400 });
     }
+    console.error("[admin/review] レビュー更新に失敗しました。", err);
     return NextResponse.json({ error: "レビュー更新に失敗しました。" }, { status: 500 });
   }
 }

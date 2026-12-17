@@ -2,6 +2,8 @@ import type { EventRecord, Organizer, RuntimeStoreData, Venue } from "@/types/do
 
 export type DataBackend = "json" | "supabase";
 
+export type JobLockResult<T> = { acquired: true; value: T } | { acquired: false };
+
 export interface PublishedEventQuery {
   /** この日時以降に終了する（＝期間が重なる）イベント。null なら下限なし */
   fromIso: string | null;
@@ -44,4 +46,12 @@ export interface DataStore {
    * 長時間の巡回中に管理者が行った公開状態の変更を巡回結果で上書きしない。
    */
   transact<T>(fn: (store: RuntimeStoreData) => Promise<T> | T): Promise<T>;
+
+  /**
+   * 名前付きロックを取れた場合だけ fn を実行する（巡回の同時実行防止）。
+   * 他で実行中なら fn を呼ばず { acquired: false }。ttlMs を過ぎたロックは
+   * 解放漏れ（関数のタイムアウト等）とみなして取り直せる。
+   * Supabase 版は 0006_job_locks の RPC を使い、複数サーバー間でも1本に絞る。
+   */
+  withJobLock<T>(name: string, ttlMs: number, fn: () => Promise<T>): Promise<JobLockResult<T>>;
 }

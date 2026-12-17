@@ -84,6 +84,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "5文字以上の告知文を入力してください。" }, { status: 400 });
     }
+    console.error("[submissions/parse] 自動解析に失敗しました。", err);
     return NextResponse.json({ error: "自動解析に失敗しました。" }, { status: 500 });
   }
 }

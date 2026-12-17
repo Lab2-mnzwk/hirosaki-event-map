@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
 
       if (batch.addedEvents.length > 0) {
         store.cronRuns.unshift({
-          id: `run-import-${Date.now()}`,
+          id: `run-import-${crypto.randomUUID()}`,
           jobName: `import_${parsed.format}:${parsed.sourceAgent}`,
           startedAt: new Date().toISOString(),
           finishedAt: new Date().toISOString(),
@@ -91,6 +91,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "入力パラメータが不正です。" }, { status: 400 });
     }
+    console.error("[ingest/import] 一括取り込み処理に失敗しました。", err);
     return NextResponse.json({ error: "一括取り込み処理に失敗しました。" }, { status: 500 });
   }
 }

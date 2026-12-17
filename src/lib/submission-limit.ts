@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const WINDOW_MS = 10 * 60 * 1000;
 
@@ -10,6 +10,15 @@ interface MemoryBucket {
 }
 
 const memoryBuckets = new Map<string, MemoryBucket>();
+
+let cachedClient: SupabaseClient | null = null;
+
+function getLimitClient(url: string, serviceRoleKey: string): SupabaseClient {
+  cachedClient ??= createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return cachedClient;
+}
 
 function extractClientIp(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");
@@ -52,7 +61,7 @@ function consumeMemoryLimit(bucket: string, limit: number): number {
  * 10分間の送信回数制限を消費する。
  * 許可されれば null、超過時は HTTP 429 レスポンスを返す。
  * DATA_BACKEND=supabase 時は consume_submission_limit RPC を使用し、
- * 0005 マイグレーション未適用時でもサービス停止しないようメモリへフォールバックする。
+ * RPC が失敗してもサービス停止しないようメモリへフォールバックする（その場合は console.error を出す）。
  */
 export async function enforceSubmissionLimit(
   req: NextRequest,
@@ -71,9 +80,7 @@ export async function enforceSubmissionLimit(
   if (useSupabase) {
     try {
       const url = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL)!;
-      const client = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
+      const client = getLimitClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!);
       const { data, error } = await client.rpc("consume_submission_limit", {
         p_bucket: bucket,
         p_limit: limit,
@@ -81,9 +88,12 @@ export async function enforceSubmissionLimit(
       if (!error && typeof data === "number") {
         retryAfterSec = data;
       } else {
+        // メモリ制限はサーバーごと・再起動で消えるため、本番では実質無効。気付けるよう必ずログに残す
+        console.error("[submission-limit] consume_submission_limit RPC 失敗。メモリ制限で代替（0005 未適用の可能性）:", error?.message ?? data);
         retryAfterSec = consumeMemoryLimit(bucket, limit);
       }
-    } catch {
+    } catch (err) {
+      console.error("[submission-limit] Supabase 接続失敗。メモリ制限で代替:", err);
       retryAfterSec = consumeMemoryLimit(bucket, limit);
     }
   } else {

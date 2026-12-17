@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDataStore } from "@/lib/data";
+import { CRAWL_BUSY_MESSAGE, CRAWL_JOB_LOCK, CRAWL_JOB_LOCK_TTL_MS, getDataStore } from "@/lib/data";
 import { fetchBusinessDiscoveryMedia } from "@/lib/pipeline/instagram";
 import { evaluateLayer1Policy } from "@/lib/pipeline/guardrail";
 import { extractEventsFromText } from "@/lib/pipeline/extractor";
@@ -48,8 +48,9 @@ export async function GET(req: NextRequest) {
   let failed = 0;
   const logs: string[] = [];
 
+  const dataStore = getDataStore();
   try {
-    await getDataStore().transact(async (store) => {
+    const locked = await dataStore.withJobLock(CRAWL_JOB_LOCK, CRAWL_JOB_LOCK_TTL_MS, () => dataStore.transact(async (store) => {
       // 1. 全9市町村の公的サイトを実巡回（scope=instagram の場合はスキップして即座にIGのみ実行）
       if (scope !== "instagram") {
         try {
@@ -248,7 +249,7 @@ export async function GET(req: NextRequest) {
 
       const finishedAt = new Date().toISOString();
       store.cronRuns.unshift({
-        id: `run-${Date.now()}`,
+        id: `run-${crypto.randomUUID()}`,
         jobName: scope === "instagram" ? "instagram_only_sync" : "daily_unified_pipeline",
         startedAt,
         finishedAt,
@@ -258,9 +259,14 @@ export async function GET(req: NextRequest) {
         summary: logs.join(" | "),
       });
       store.cronRuns = store.cronRuns.slice(0, 20);
-    });
+    }));
+    if (!locked.acquired) {
+      // 同時実行は行わない。GitHub Actions 側は 409 を「スキップ」として成功扱いにする
+      return NextResponse.json({ ok: false, skipped: true, error: CRAWL_BUSY_MESSAGE }, { status: 409 });
+    }
   } catch (err) {
     // 保存失敗（読み取り専用FS・DBエラー等）は GitHub Actions 側で失敗として検知できるよう 500
+    console.error("[cron/pipeline] 失敗:", err);
     return NextResponse.json({ ok: false, error: (err as Error).message, logs }, { status: 500 });
   }
 

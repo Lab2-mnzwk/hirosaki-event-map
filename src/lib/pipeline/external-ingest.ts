@@ -340,7 +340,7 @@ export async function processExternalIngestBatch(params: {
     }
 
     const newEvent: EventRecord = {
-      id: `evt-ext-${Date.now()}-${i}`,
+      id: `evt-ext-${crypto.randomUUID()}`,
       organizerId: matchedOrg?.id ?? null,
       organizerName:
         matchedOrg?.displayName ??
@@ -366,7 +366,7 @@ export async function processExternalIngestBatch(params: {
       lastEndAt: cand.endAt,
       occurrences: [
         {
-          id: `occ-ext-${Date.now()}-${i}`,
+          id: `occ-ext-${crypto.randomUUID()}`,
           startAt: fallbackStartAt,
           endAt: cand.endAt,
           isAllDay: false,

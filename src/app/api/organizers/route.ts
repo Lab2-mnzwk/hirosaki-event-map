@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
       parsed.igAccountType === "PERSONAL" ? "manual_only" : "hashtag_optin_only";
 
     const created: Organizer = {
-      id: `org-${Date.now()}`,
+      id: `org-${crypto.randomUUID()}`,
       igUsername: cleanUsername,
       igUserId: null,
       igAccountType: parsed.igAccountType,
@@ -85,6 +85,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "入力内容を確認してください。", details: err.flatten() }, { status: 400 });
     }
+    console.error("[organizers] 登録処理に失敗しました。", err);
     return NextResponse.json({ error: "登録処理に失敗しました。" }, { status: 500 });
   }
 }
@@ -128,6 +129,7 @@ export async function PATCH(req: NextRequest) {
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "不正な更新パラメータです。" }, { status: 400 });
     }
+    console.error("[organizers] 更新に失敗しました。", err);
     return NextResponse.json({ error: "更新に失敗しました。" }, { status: 500 });
   }
 }

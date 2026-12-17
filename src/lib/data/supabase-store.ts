@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { RuntimeStoreData, Venue } from "@/types/domain";
 import type { DataStore } from "@/lib/data/types";
@@ -215,5 +216,25 @@ export const supabaseDataStore: DataStore = {
     const result = await fn(working);
     await applyChanges(computeStoreChanges(before, working));
     return result;
+  },
+
+  async withJobLock(name, ttlMs, fn) {
+    const client = getClient();
+    const holder = crypto.randomUUID();
+    const { data, error } = await client.rpc("try_acquire_job_lock", {
+      p_name: name,
+      p_holder: holder,
+      p_ttl_seconds: Math.max(1, Math.ceil(ttlMs / 1000)),
+    });
+    // 0006 未適用などでロックを確認できない場合は、巡回を重ねて走らせないよう実行しない（fail-closed）
+    if (error) throw new SupabaseStoreError("try_acquire_job_lock（0006_job_locks 未適用の可能性）", error);
+    if (data !== true) return { acquired: false };
+    try {
+      return { acquired: true, value: await fn() };
+    } finally {
+      const { error: releaseError } = await client.rpc("release_job_lock", { p_name: name, p_holder: holder });
+      // 解放に失敗しても期限で自動解除されるため、ログのみ
+      if (releaseError) console.error("[job-lock] release_job_lock 失敗（期限切れで自動解除されます）:", releaseError.message);
+    }
   },
 };
