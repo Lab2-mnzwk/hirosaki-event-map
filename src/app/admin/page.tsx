@@ -796,18 +796,18 @@ export default function AdminDashboardPage() {
                     ))}
                   </div>
                 )}
-                {crawlReport.results.slice(0, 15).map((r) => (
+                {crawlReport.results.slice(0, 20).map((r) => (
                   <div
                     key={r.url}
-                    className="text-xs p-2 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap justify-between gap-2"
+                    className="text-xs p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-start justify-between gap-3 overflow-hidden"
                   >
-                    <span className="font-medium text-slate-700 truncate max-w-[65%]">
+                    <span className="font-medium text-slate-700 min-w-0 flex-1 break-words leading-snug">
                       {r.municipalityCode
                         ? `[${MUNICIPALITY_MAP[r.municipalityCode as keyof typeof MUNICIPALITY_MAP]?.name ?? r.municipalityCode}] `
                         : ""}
                       {r.pageTitle || r.url}
                     </span>
-                    <span className="text-[11px] font-bold text-emerald-800">
+                    <span className="text-[11px] font-bold text-emerald-800 shrink-0 text-right">
                       {r.extractedCount > 0 ? `抽出 ${r.extractedCount}件` : r.skippedReason ?? "0件"}
                     </span>
                   </div>
@@ -819,13 +819,15 @@ export default function AdminDashboardPage() {
               {overview.cronRuns.slice(0, 5).map((run) => (
                 <div
                   key={run.id}
-                  className="text-xs p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap justify-between gap-2"
+                  className="text-xs p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3 overflow-hidden"
                 >
-                  <div>
+                  <div className="min-w-0 flex-1 break-words leading-relaxed">
                     <span className="font-bold text-[#162a42] mr-2">{run.jobName}</span>
                     <span className="text-slate-600">{run.summary}</span>
                   </div>
-                  <span className="text-[11px] text-slate-400">{new Date(run.startedAt).toLocaleString("ja-JP")}</span>
+                  <span className="text-[11px] text-slate-400 shrink-0 whitespace-nowrap">
+                    {new Date(run.startedAt).toLocaleString("ja-JP")}
+                  </span>
                 </div>
               ))}
             </div>

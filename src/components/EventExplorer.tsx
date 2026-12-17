@@ -140,7 +140,7 @@ export function EventExplorer() {
   };
 
   return (
-    <div className="flex-1 flex flex-col max-w-[1600px] w-full mx-auto">
+    <div className="flex-1 flex flex-col max-w-[1600px] w-full mx-auto overflow-x-hidden">
       {/* 上部フィルターバー */}
       <section className="bg-white border-b border-slate-200 px-4 py-2.5 flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2 justify-between">

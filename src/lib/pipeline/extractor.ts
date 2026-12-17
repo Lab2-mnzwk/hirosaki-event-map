@@ -161,9 +161,9 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-/** 和暦（令和〇年M月D日）または西暦／年省略（YYYY年M月D日・M月D日・M/D） */
+/** 和暦（令和〇年M月D日）、西暦／年省略（YYYY年M月D日・YYYY.M.D・M月D日・M/D）、または曜日付きドット日付（12.12(SAT)） */
 const DATE_CANDIDATE_REGEX =
-  /令和\s*(元|\d{1,2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日|(?:(20\d{2})\s*[年/.-]\s*)?(\d{1,2})\s*[月/]\s*(\d{1,2})\s*日?/g;
+  /令和\s*(元|\d{1,2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日|(20\d{2})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})\s*日?|(\d{1,2})\s*[月/]\s*(\d{1,2})\s*日?|(\d{1,2})\.(\d{1,2})(?=\s*[（(](?:月|火|水|木|金|土|日|MON|TUE|WED|THU|FRI|SAT|SUN)[)）])/gi;
 
 /** 開催日ではない日付の直前に付くラベル（更新日・締切・申込期間 等） */
 const NON_EVENT_DATE_LABEL =
@@ -207,10 +207,18 @@ function selectEventDate(normalized: string, ref: Date): DateCandidate | null {
       year = reiwaToYear(m[1]);
       month = Number(m[2]);
       day = Number(m[3]);
-    } else {
+    } else if (m[4] !== undefined) {
+      year = Number(m[4]);
       month = Number(m[5]);
       day = Number(m[6]);
-      year = m[4] ? Number(m[4]) : inferYearForMonthDay(month, day, ref);
+    } else if (m[7] !== undefined) {
+      month = Number(m[7]);
+      day = Number(m[8]);
+      year = inferYearForMonthDay(month, day, ref);
+    } else {
+      month = Number(m[9]);
+      day = Number(m[10]);
+      year = inferYearForMonthDay(month, day, ref);
     }
     if (!isValidCalendarDate(year, month, day)) continue;
 

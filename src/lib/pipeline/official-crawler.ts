@@ -14,7 +14,7 @@ const USER_AGENT =
 
 /** 市民イベント候補キーワード */
 const EVENT_TITLE_INCLUDE =
-  /参加者募集|募集|開催|イベント|講座|体験|まつり|祭り|フェア|ぷらっと|トーク|展示|マルシェ|教室|ツアー|コンサート|ワークショップ|出初式|企画展|ライトアップ|ウォーク|フェスタ|フェスティバル|収穫|感謝祭|イルミネーション|ライブ|演奏|観覧|特別展|映画|マルシェ/;
+  /参加者募集|募集|開催|イベント|講座|体験|まつり|祭り|フェア|ぷらっと|トーク|展示|マルシェ|教室|ツアー|コンサート|ワークショップ|出初式|企画展|ライトアップ|ウォーク|フェスタ|フェスティバル|収穫|感謝祭|イルミネーション|ライブ|演奏|観覧|特別展|映画|こども食堂|子ども食堂|抽選会|マーケット|クリスマス|新春|講習会|トークショー|オープニング|灯ろう|マッコ市/;
 
 /** 行政事務・注意喚起ノイズ除外キーワード */
 const ADMIN_NOISE_EXCLUDE =
@@ -37,24 +37,35 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "hirosaki",
     sourceId: "os-hirosaki-city",
-    organizerLabel: "弘前市公式（実巡回取得）",
-    attributionText: "出典：弘前市公式サイト",
+    organizerLabel: "弘前市・主要拠点公式（実巡回取得）",
+    attributionText: "出典：弘前市・ヒロロ・弘前観光コンベンション協会",
     indexUrls: [
+      "https://www.hiroro.co.jp/",
       "https://www.city.hirosaki.aomori.jp/oshirase/",
+      "https://www.hirosaki-kanko.or.jp/new_list.html",
       "https://www.city.hirosaki.aomori.jp/kurashi/event/index.html",
     ],
-    allowedHosts: ["www.city.hirosaki.aomori.jp"],
-    maxPages: 12,
+    allowedHosts: [
+      "www.city.hirosaki.aomori.jp",
+      "www.hiroro.co.jp",
+      "www.hirosaki-kanko.or.jp",
+    ],
+    maxPages: 18,
   },
   {
     municipalityCode: "kuroishi",
     sourceId: "os-kuroishi",
     organizerLabel: "黒石観光協会（実巡回取得）",
     attributionText: "出典：黒石観光協会",
-    indexUrls: ["https://kuroishi.or.jp/event", "https://kuroishi.or.jp/"],
+    indexUrls: [
+      "https://kuroishi.or.jp/",
+      "https://kuroishi.or.jp/event/winter",
+      "https://kuroishi.or.jp/archives/category/news",
+      "https://kuroishi.or.jp/event",
+    ],
     allowedHosts: ["kuroishi.or.jp"],
     defaultVenueId: "v-komise",
-    maxPages: 6,
+    maxPages: 8,
   },
   {
     municipalityCode: "hirakawa",
@@ -685,11 +696,23 @@ export async function crawlMunicipalityOfficial(params: {
       const linkRegex = /<a\s+[^>]*?href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi;
       let match: RegExpExecArray | null;
       while ((match = linkRegex.exec(html)) !== null) {
-        const href = decodeHtmlEntities((match[1] ?? match[2] ?? match[3] ?? "").trim());
-        if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:") || href.startsWith("javascript:")) {
+        let href = decodeHtmlEntities((match[1] ?? match[2] ?? match[3] ?? "").trim());
+        if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) {
+          continue;
+        }
+        // 板柳町など CMS の javascript:JumpToDetails('4587') 形式を実URLへ変換
+        const itayanagiJump = href.match(/^javascript:JumpToDetails\(['"]?(\d+)['"]?\)/i);
+        if (itayanagiJump && indexUrl.includes("town.itayanagi.aomori.jp")) {
+          href = `/info/info-details.php?id=${itayanagiJump[1]}`;
+        } else if (href.toLowerCase().startsWith("javascript:")) {
           continue;
         }
         if (/\.(pdf|jpg|jpeg|png|gif|webp|zip|xlsx?|docx?)$/i.test(href)) continue;
+
+        // ヒロロはショップ販促記事（snews/hnews）を除外しイベント詳細のみ巡回
+        if (indexUrl.includes("hiroro.co.jp") && !/event_details\.html\?id=/i.test(href)) {
+          continue;
+        }
 
         const linkText = decodeHtmlEntities(match[4].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
         if (!linkText || linkText.length < 4) continue;
@@ -697,7 +720,7 @@ export async function crawlMunicipalityOfficial(params: {
 
         const looksLikeEventLink =
           EVENT_TITLE_INCLUDE.test(linkText) ||
-          /\/event\/[^/]+|event[_-]|info-details\.php\?id=|\d{4,}\.html/i.test(href);
+          /\/event\/[^/]+|event_details\.html\?id=|event[_-]|info-details\.php\?id=|\/archives\/\d+|\d{4,}\.html/i.test(href);
         if (!looksLikeEventLink) continue;
 
         try {
