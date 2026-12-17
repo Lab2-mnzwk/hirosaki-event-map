@@ -3,14 +3,31 @@ import type { OfficialSource, Organizer } from "@/types/domain";
 // 月替わりの詳細URLはここに固定せず、各施設の一覧から辿る。
 export const SCHEDULE_SOURCES = [
   { id: "os-chunan", name: "青森県 中南地域のイベント情報", parserKey: "chunan",
+    municipalityCode: null, orgType: "municipality",
     sourceUrl: "https://www.pref.aomori.lg.jp/soshiki/kotsu/ch-renkei/ch-renkei_event.html" },
+  { id: "os-seihoku", name: "青森県 西北地域のイベント情報", parserKey: "seihoku",
+    municipalityCode: null, orgType: "municipality",
+    sourceUrl: "https://www.pref.aomori.lg.jp/soshiki/kotsu/se-renkei/se_renkei_event.html" },
+  { id: "os-tsugarukoiki", name: "津軽広域連合 イベント情報", parserKey: "tsugarukoiki",
+    municipalityCode: null, orgType: "municipality",
+    sourceUrl: "https://tsugarukoiki.jp/event_info.html" },
+  { id: "os-aeon-tsugaru", name: "イオンモールつがる柏", parserKey: "aeon_tsugaru",
+    municipalityCode: "tsugaru", orgType: "public_facility",
+    sourceUrl: "https://tsugarukashiwa.aeonmall.jp/event" },
+  { id: "os-sakurano-hirosaki", name: "さくら野百貨店 弘前店", parserKey: "sakurano_hirosaki",
+    municipalityCode: "hirosaki", orgType: "public_facility",
+    sourceUrl: "https://sakurano-dept.jp/hirosaki/" },
   { id: "os-hirosaki-moca", name: "弘前れんが倉庫美術館", parserKey: "moca",
+    municipalityCode: "hirosaki", orgType: "public_facility",
     sourceUrl: "https://www.hirosaki-moca.jp/events/" },
   { id: "os-hirosaki-kaikan", name: "弘前市民会館", parserKey: "kaikan",
+    municipalityCode: "hirosaki", orgType: "public_facility",
     sourceUrl: "https://www.hirosaki-kaikan.jp/event_calendar/" },
   { id: "os-hirosaki-tenjikan", name: "弘前市立百石町展示館", parserKey: "tenjikan",
+    municipalityCode: "hirosaki", orgType: "public_facility",
     sourceUrl: "https://www.city.hirosaki.aomori.jp/tenjikan/schedule/" },
   { id: "os-hirosaki-bunka", name: "弘前文化センター", parserKey: "bunka",
+    municipalityCode: "hirosaki", orgType: "public_facility",
     sourceUrl: "https://www.city.hirosaki.aomori.jp/hirosakibunka/" },
 ] as const;
 
@@ -18,10 +35,13 @@ export type ScheduleKey = (typeof SCHEDULE_SOURCES)[number]["parserKey"];
 
 export const SEED_OFFICIAL_SOURCES: OfficialSource[] = [
   ...SCHEDULE_SOURCES.map((source): OfficialSource => ({
-    ...source,
-    orgType: source.parserKey === "chunan" ? "municipality" : "public_facility",
-    municipalityCode: source.parserKey === "chunan" ? null : "hirosaki",
+    id: source.id,
+    name: source.name,
+    orgType: source.orgType,
+    municipalityCode: source.municipalityCode,
     fetchType: "html_list",
+    sourceUrl: source.sourceUrl,
+    parserKey: source.parserKey,
     attributionText: `出典：${source.name}`,
     licenseNote: "開催概要と出典リンクを掲載",
     fetchIntervalH: 6,

@@ -170,7 +170,7 @@ const NON_EVENT_DATE_LABEL =
   /(更新|掲載|公開|作成|投稿|発行|登録)日|最終更新|締切|締め切り|〆切|申込(み)?(期間|期限|締|開始)|申し込み(期間|期限|締|開始)|応募(期間|期限|締)|受付(期間|期限|締|開始)|募集(期間|期限)|支払(い)?期限|提出期限/;
 
 /** 開催日を示すラベル */
-const EVENT_DATE_LABEL = /日時|開催日|開催期間|日程|期日|とき|期間|会期|日にち|開催/;
+const EVENT_DATE_LABEL = /日時|開催日|開催期間|日程|期日|とき|期間|会期|日にち|開催|販売(?:は|日|開始)|スタート/;
 
 interface DateCandidate {
   year: number;
@@ -208,6 +208,20 @@ function selectEventDate(normalized: string, ref: Date): DateCandidate | null {
       year = reiwaToYear(m[1]);
       month = Number(m[2]);
       day = Number(m[3]);
+      // 自治体ページで「令和N年度」の1〜3月を誤って「令和N年1月〜3月(曜)」と書く事例を曜日整合で補正
+      if (month <= 3 && isValidCalendarDate(year, month, day)) {
+        const wd = normalized.slice(m.index + m[0].length).match(/^\s*[(（]([日月火水木金土])(?:曜日?)?[)）]/)?.[1];
+        const expectedDow = wd ? "日月火水木金土".indexOf(wd) : -1;
+        if (
+          expectedDow >= 0 &&
+          new Date(Date.UTC(year, month - 1, day)).getUTCDay() !== expectedDow &&
+          isValidCalendarDate(year + 1, month, day) &&
+          new Date(Date.UTC(year + 1, month - 1, day)).getUTCDay() === expectedDow &&
+          new RegExp(`令和\\s*${m[1]}\\s*年度`).test(normalized)
+        ) {
+          year += 1;
+        }
+      }
     } else if (m[4] !== undefined) {
       year = Number(m[4]);
       month = Number(m[5]);

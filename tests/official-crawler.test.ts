@@ -217,3 +217,52 @@ test("新規の中止告知は確認待ちにする", async () => {
   assert.equal(store.events[0].eventStatus, "cancelled");
   assert.equal(store.events[0].publishStatus, "needs_review");
 });
+
+test("イオンモールつがる柏・西北地域・さくら野百貨店のスケジュール一覧を抽出し対象外や販促を除外する", async () => {
+  const store = fresh();
+  const aeonUrl = SCHEDULE_SOURCES.find(s => s.parserKey === "aeon_tsugaru")!.sourceUrl;
+  const aeonHtml =
+    '<a class="result-box-link" href="/event/11111111-1111-1111-1111-111111111111">予告【ハンドメイドイベント】 FunFunマルシェ ～X\'mas Market～2026/12/20 (日)</a>' +
+    '<a class="result-box-link" href="/event/22222222-2222-2222-2222-222222222222">開催中イオンペイ決済限定 お買物チャレンジ抽選会2026/12/01 (火) - 2027/01/31 (日)</a>' +
+    '<a class="result-box-link" href="/event/33333333-3333-3333-3333-333333333333">予告それいけ！アンパンマン ショー2027/01/03 (日) -</a>';
+  await crawlSingleOfficialPage({ store, url: aeonUrl, html: aeonHtml });
+  assert.equal(store.events.length, 2);
+  assert.ok(store.events.every(e => e.municipalityCode === "tsugaru"));
+
+  const seihokuUrl = SCHEDULE_SOURCES.find(s => s.parserKey === "seihoku")!.sourceUrl;
+  const seihokuHtml =
+    '<div class="section2"><h3>斜陽館特別展</h3></div><div class="section4"><h5>日時</h5><p>令和8年12月20日（日）</p></div><div class="section4"><h5>会場</h5><p>太宰治記念館「斜陽館」</p></div>' +
+    '<div class="section2"><h3>FunFunマルシェ ~X\'mas Market~</h3></div><div class="section4"><h5>日時</h5><p>令和8年12月20日（日）10時～16時</p></div><div class="section4"><h5>会場</h5><p>イオンモールつがる柏１階</p></div>';
+  await crawlSingleOfficialPage({ store, url: seihokuUrl, html: seihokuHtml });
+  assert.equal(store.events.length, 2); // 斜陽館は除外、FunFunマルシェは統合
+
+  const sakuranoUrl = SCHEDULE_SOURCES.find(s => s.parserKey === "sakurano_hirosaki")!.sourceUrl;
+  const sakuranoHtml =
+    '<a href="news_detail.html?post=6677">【12/20(日)開催！】クリスマスJAZZ LIVE開催♪ 期間:12/20(日)場所:4F特設会場</a>' +
+    '<a href="news_detail.html?post=6699">2027年予約福袋 期間:12/10(木)～12/20(日)</a>';
+  await crawlSingleOfficialPage({ store, url: sakuranoUrl, html: sakuranoHtml });
+  assert.equal(store.events.filter(e => e.municipalityCode === "hirosaki").length, 1);
+});
+
+test("令和N年度の1〜3月誤記を曜日整合で補正し、除外対象ページの既存イベントはアーカイブする", async () => {
+  const store = fresh();
+  const url = "https://www.town.tsuruta.lg.jp/info/8keicho.html";
+  const html = "<title>青森県鶴田町 ｜ 令和8年度傾聴講座のお知らせ</title><main>令和8年度傾聴講座のお知らせ\n令和8年1月22日(金)、1月29日(金)、2月19日(金)の全3回にわたり傾聴講座を開催します。</main>";
+  await crawlSingleOfficialPage({ store, url, html, defaultMunicipalityCode: "tsuruta" });
+  assert.equal(store.events.length, 1);
+  assert.equal(store.events[0].title, "令和8年度傾聴講座のお知らせ");
+  assert.deepEqual(store.events[0].occurrences.map(o => o.startAt.slice(0, 10)), ["2027-01-22", "2027-01-29", "2027-02-19"]);
+
+  // 既存公開イベントが後からノイズ除外（結氷状況など）になった場合は自動アーカイブ
+  const noiseUrl = "https://www.nishimeya.jp/event/820.html";
+  store.events.push({
+    ...store.events[0],
+    id: "evt-off-noise0000001",
+    municipalityCode: "nishimeya",
+    title: "令和8年乳穂ヶ滝結氷状況",
+    primarySourceUrl: noiseUrl,
+    publishStatus: "published",
+  });
+  await crawlSingleOfficialPage({ store, url: noiseUrl, html: "<title>令和8年乳穂ヶ滝結氷状況／西目屋村</title><main>結氷状況</main>", defaultMunicipalityCode: "nishimeya" });
+  assert.equal(store.events.find(e => e.id === "evt-off-noise0000001")?.publishStatus, "archived");
+});
