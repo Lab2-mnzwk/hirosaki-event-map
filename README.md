@@ -1,0 +1,67 @@
+# 津軽9市町村 イベントタイムラインマップ（`hirosaki-event-map`）
+
+弘前市および隣接8市町村（黒石市・平川市・つがる市・大鰐町・藤崎町・板柳町・鶴田町・西目屋村）の**公的イベント情報（自治体・観光協会・公共施設）**と**オプトイン登録主催者の Instagram 情報**を統合し、広域地図上で**時系列の流れ（タイムライン再生・スクラブ）**として閲覧できる地域イベント情報基盤 MVP です。
+
+## 主な特徴
+
+1. **公的情報＋オプトイン Instagram の統合・広域時系列マップ（`/`）**
+   * 9市町村エリアフィルター、情報源（公式・自治体 / IGオプトイン）切替、カテゴリ検索
+   * 画面下部の **タイムライン・スクラバー**（日別件数ヒストグラム・▶自動再生・+2日予告ピン表示）
+   * 地理院地図（淡色）／ライト地図切替、延期・中止ステータスの明示
+2. **Instagram コミュニティ限定投稿を拾わない「3層ガードレール」**
+   * **Layer 1：** 主催者登録時に収集モードを選択（デフォルトは指定タグ付き投稿のみ拾う `hashtag_optin_only` ＋ 除外タグ `#フォロワー限定` `#掲載不要` 等）
+   * **Layer 2：** 抽出時に「フォロワー限定」「常連限定」「会員限定」「DMで場所をお伝え」などの限定表現を自動検知し `excluded_private` へ除外
+   * **Layer 3：** 登録停止（`paused`）時の即時非公開化・元投稿パーマリンク送客
+3. **外部AIエージェント連携受け口（Muse AI / n8n / Zapier 等）**
+   * **Webhook API：** `POST /api/ingest/webhook`（Bearer トークン認証・スキーマ確認 `GET /api/ingest/webhook`）
+   * **一括取込 UI（`/admin`）：** JSON / CSV / Markdown の貼り付け取り込み対応
+   * プライバシー最小化モード（投稿者名・全文を省いた要約＋URL＋日時＋会場のみの送信）に対応
+   * ガードレールはサーバー側で固定（標準タグ必須・送信側の `requireOptinHashtag` 等は無視）。Webhook 経由は**全件レビュー後に公開**
+   * 外部AIは元投稿を見た公開範囲判定 `items[].visibility`（`open_public` / `community_limited` / `unclear`）を送ること。`community_limited` は自動除外
+4. **個人アカウント・年齢制限アカウント向け単発投稿（`/submit`）**
+   * Instagram API の制約上自動取得できない個人・酒蔵・シードル工房等の告知を手動フォームから受付
+
+## ローカル起動方法
+
+```bash
+npm install
+npm run dev
+```
+
+### 管理画面・定期実行の認証（fail-closed）
+
+`.env.example` を `.env.local` にコピーし、以下を設定してください。**未設定・24文字未満（管理パスワードは12文字未満）・`change-me` 等の初期値のままの場合、該当機能は拒否されます**（以前のように認証なしで通ることはありません）。
+
+| 変数 | 用途 | 未設定時 |
+| :--- | :--- | :--- |
+| `ADMIN_PASSWORD` / `ADMIN_SESSION_SECRET` | `/admin` ログイン（`/admin/login`）・管理API | `/admin` 系はすべて 503 |
+| `CRON_SECRET` | GitHub Actions / Vercel Cron からの `/api/cron/pipeline` | 503（管理画面ログイン中の手動実行は可） |
+| `INGEST_WEBHOOK_SECRET` | 外部AI Webhook `POST /api/ingest/webhook` | 503 |
+
+ランダム値の生成：`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
+
+> **注意：** `data/runtime-store.json`（`DATA_BACKEND=json`・既定）はローカル専用です。Vercel 等の読み取り専用環境では保存に失敗し、投稿・管理操作は 500 エラーになります（データ消失を黙って起こさないため）。本番は下記「Supabase への切替」を行ってから公開してください。
+
+ブラウザで `http://localhost:3000` を開くと、DB設定なしですぐに 9市町村・35主要会場・公的12ソース・15件以上の公開イベント＆要確認サンプルで動作確認できます（データは `data/runtime-store.json` へ自動永続化されます）。
+
+## 本番環境（Supabase / Vercel / GitHub Actions）向け構成ファイル
+
+### Supabase への切替（`DATA_BACKEND=supabase`）
+
+1. `supabase/migrations/` の SQL を **0001 → 0002 → 0003 → 0004 の順にすべて**適用（Supabase CLI の `supabase db push`、または SQL Editor）
+   * `0002_enable_rls.sql`：全テーブル RLS 有効化。anon キーでは「公開済みイベント・会場・市町村」の公開列しか読めません
+   * `0003_crawl_tracking.sql`：巡回の最終確認日時・連続未検出回数
+   * `0004_app_model_alignment.sql`：ID を text 化（`evt-off-…` 等の決定的IDで UPSERT するため）、表示用列の追加、差分保存 RPC `apply_store_changes`（service_role 専用）
+2. 環境変数：`DATA_BACKEND=supabase`・`SUPABASE_URL`・`SUPABASE_SERVICE_ROLE_KEY`（サーバー専用。`NEXT_PUBLIC_` を付けない）
+3. 初回アクセス時に、コード側のシード会場・公的情報源のうち DB に無いものが自動追加されます（既存行は変更しません）。サンプルイベント・サンプル主催者は投入されません
+
+保存方式：ルートは `getDataStore()`（`src/lib/data/`）経由で永続化します。巡回・取込・管理操作は「読み込み → 処理 → **変更された列だけ**を1トランザクションで反映」するため、数十秒かかる巡回の途中で管理者が行った非公開化などを巡回結果で上書きしません。公開API（タイムライン・投稿・主催者登録）は全件読み込みをせず、期間指定のクエリ／1件挿入のみを行います。
+
+* PostgreSQL スキーマ：`supabase/migrations/0001〜0004`
+* 環境変数テンプレート：`.env.example`
+* 日次バッチ設定（Vercel Cron）：`vercel.json`（`/api/cron/pipeline`）
+* **無料・高頻度定期実行（GitHub Actions）：** `.github/workflows/sync-events.yml`
+  * 6時間おき（JST 5:00 / 11:00 / 17:00 / 23:00）＋手動実行ボタン対応
+  * GitHub リポジトリの `Settings → Secrets and variables → Actions` に以下2つを登録するだけで自動稼働します：
+    * `APP_BASE_URL`：デプロイ先 URL（例：`https://hirosaki-event-map.vercel.app`）
+    * `CRON_SECRET`：Vercel 環境変数と同じランダム文字列

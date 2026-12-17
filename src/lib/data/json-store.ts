@@ -1,0 +1,62 @@
+import { readStore, writeStore } from "@/lib/store";
+import type { DataStore } from "@/lib/data/types";
+
+/**
+ * ローカル MVP 用：data/runtime-store.json を丸ごと読み書きする実装。
+ * 同一プロセス内の書き込みは直列化する（複数インスタンス・読み取り専用FSでは使えない）。
+ */
+let queue: Promise<unknown> = Promise.resolve();
+
+function serialize<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+export const jsonDataStore: DataStore = {
+  backend: "json",
+
+  async listPublishedEvents() {
+    // 期間の重なり判定は呼び出し側（開催日程単位）で行う
+    return readStore().events.filter((e) => e.publishStatus === "published");
+  },
+
+  async listVenues() {
+    return readStore().venues;
+  },
+
+  insertEvent(event) {
+    return serialize(async () => {
+      const store = readStore();
+      store.events.unshift(event);
+      writeStore(store);
+    });
+  },
+
+  insertOrganizer(organizer) {
+    return serialize(async () => {
+      const store = readStore();
+      const username = organizer.igUsername?.toLowerCase();
+      if (username && store.organizers.some((o) => o.igUsername?.toLowerCase() === username)) {
+        return "duplicate_ig_username" as const;
+      }
+      store.organizers.unshift(organizer);
+      writeStore(store);
+      return "inserted" as const;
+    });
+  },
+
+  async snapshot() {
+    return readStore();
+  },
+
+  transact(fn) {
+    return serialize(async () => {
+      const store = readStore();
+      const before = JSON.stringify(store);
+      const result = await fn(store);
+      if (JSON.stringify(store) !== before) writeStore(store);
+      return result;
+    });
+  },
+};

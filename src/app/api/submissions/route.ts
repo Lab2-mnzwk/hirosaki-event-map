@@ -1,0 +1,122 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getDataStore } from "@/lib/data";
+import { MUNICIPALITY_MAP } from "@/data/municipalities";
+import type { EventRecord, MunicipalityCode } from "@/types/domain";
+import { isSafeHttpUrl } from "@/lib/html-safety";
+
+const submissionSchema = z.object({
+  organizerName: z.string().min(2).max(80),
+  title: z.string().min(2).max(100),
+  summary: z.string().min(10).max(400),
+  category: z.enum([
+    "marche",
+    "workshop",
+    "exhibition",
+    "music_stage",
+    "kids_family",
+    "food_drink",
+    "sports_outdoor",
+    "community",
+    "festival",
+    "other",
+  ]),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/),
+  endTime: z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal("")),
+  municipalityCode: z.enum([
+    "hirosaki",
+    "kuroishi",
+    "hirakawa",
+    "tsugaru",
+    "owani",
+    "fujisaki",
+    "itayanagi",
+    "tsuruta",
+    "nishimeya",
+  ]),
+  venueId: z.string().optional().or(z.literal("")),
+  customVenueName: z.string().max(100).optional().or(z.literal("")),
+  customAddress: z.string().max(160).optional().or(z.literal("")),
+  sourceUrl: z.string().url().refine(isSafeHttpUrl, "http/https のURLのみ指定できます").optional().or(z.literal("")),
+  priceText: z.string().max(80).optional().or(z.literal("")),
+  isFree: z.boolean().default(true),
+  isPublicEventConfirmed: z.literal(true),
+  /** スパムボット対策用ハニーポット（人間は空のまま送信） */
+  websiteTrap: z.string().max(0).optional().or(z.literal("")),
+});
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const parsed = submissionSchema.parse(body);
+    const dataStore = getDataStore();
+    const venues = await dataStore.listVenues();
+
+    const matchedVenue = parsed.venueId ? venues.find((v) => v.id === parsed.venueId) : null;
+    const muni = MUNICIPALITY_MAP[parsed.municipalityCode as MunicipalityCode];
+
+    const startAt = `${parsed.date}T${parsed.startTime}:00+09:00`;
+    const endAt = parsed.endTime ? `${parsed.date}T${parsed.endTime}:00+09:00` : null;
+
+    const newEvent: EventRecord = {
+      id: `evt-manual-${Date.now()}`,
+      organizerId: null,
+      organizerName: parsed.organizerName.trim(),
+      sourceTrustTier: "community_manual",
+      visibilityScope: "open_public",
+      title: parsed.title.trim(),
+      summary: parsed.summary.trim(),
+      category: parsed.category,
+      tags: [...(parsed.isFree ? ["無料"] : []), "手動投稿"],
+      isFree: parsed.isFree,
+      priceText: parsed.priceText || (parsed.isFree ? "入場・参加無料" : null),
+      municipalityCode: parsed.municipalityCode,
+      venueId: matchedVenue?.id ?? null,
+      venueName: matchedVenue?.name ?? (parsed.customVenueName?.trim() || `${muni.name}内会場`),
+      rawLocationText: parsed.customVenueName?.trim() || matchedVenue?.name || null,
+      resolvedAddress: matchedVenue?.address ?? (parsed.customAddress?.trim() || `青森県${muni.name}`),
+      resolvedLat: matchedVenue?.latitude ?? muni.centerLat,
+      resolvedLng: matchedVenue?.longitude ?? muni.centerLng,
+      locationSource: matchedVenue ? "master_dict" : "manual",
+      scheduleNote: parsed.endTime ? `${parsed.startTime}〜${parsed.endTime}` : `${parsed.startTime}〜`,
+      firstStartAt: startAt,
+      lastEndAt: endAt,
+      occurrences: [
+        {
+          id: `occ-manual-${Date.now()}`,
+          startAt,
+          endAt,
+          isAllDay: false,
+          datePrecision: "exact_time",
+        },
+      ],
+      primarySourceUrl: parsed.sourceUrl || null,
+      attributionText: `単発イベント投稿フォーム（${parsed.organizerName.trim()}）`,
+      sources: [
+        {
+          sourceType: "manual_form",
+          sourceRole: "manual",
+          label: "単発イベント投稿フォーム",
+          url: parsed.sourceUrl || "https://www.instagram.com/",
+          publishedAt: new Date().toISOString(),
+        },
+      ],
+      eventStatus: "scheduled",
+      extractionConfidence: 0.9,
+      reviewReasons: ["単発手動投稿のため公開前確認キューへ登録"],
+      possibleDuplicateOf: null,
+      publishStatus: "needs_review",
+      createdAt: new Date().toISOString(),
+    };
+
+    await dataStore.insertEvent(newEvent);
+
+    return NextResponse.json({ event: newEvent }, { status: 201 });
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return NextResponse.json({ error: "入力内容を確認してください。", details: err.flatten() }, { status: 400 });
+    }
+    return NextResponse.json({ error: "投稿処理に失敗しました。" }, { status: 500 });
+  }
+}

@@ -1,0 +1,51 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --bg-washi: #faf9f6;
+  --ink-navy: #162a42;
+  --accent-apple: #c84b31;
+  --accent-official: #2d6a4f;
+}
+
+html,
+body {
+  background-color: var(--bg-washi);
+  color: var(--ink-navy);
+  font-feature-settings: "palt";
+}
+
+/* Leaflet custom pin pulse animation for active timeline events */
+@keyframes tsugaru-pulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.85);
+    opacity: 0.75;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.9);
+    opacity: 0;
+  }
+}
+
+.tsugaru-pin-pulse {
+  animation: tsugaru-pulse 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+.leaflet-container {
+  font-family: inherit;
+  background: #edf1f4;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 14px;
+  box-shadow: 0 12px 30px -8px rgba(22, 42, 66, 0.25);
+  border: 1px solid rgba(22, 42, 66, 0.08);
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px;
+}

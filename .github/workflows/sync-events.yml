@@ -1,0 +1,37 @@
+name: Sync Hirosaki Area Events (9 Municipalities + Opt-in IG)
+
+on:
+  schedule:
+    # 6時間おきに自動実行（JST 05:00 / 11:00 / 17:00 / 23:00）
+    # Public リポジトリは完全無料、Private でも月約20〜30分で無料枠(2,000分/月)内に収まります
+    - cron: "0 20,2,8,14 * * *"
+  workflow_dispatch: # GitHub の Actions タブから手動即時実行も可能
+
+jobs:
+  trigger-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate required secrets
+        run: |
+          if [ -z "${{ secrets.APP_BASE_URL }}" ] || [ -z "${{ secrets.CRON_SECRET }}" ]; then
+            echo "Error: Repository Secrets に APP_BASE_URL と CRON_SECRET を設定してください。"
+            exit 1
+          fi
+
+      - name: Trigger /api/cron/pipeline
+        run: |
+          BASE_URL="${{ secrets.APP_BASE_URL }}"
+          BASE_URL="${BASE_URL%/}"
+          echo "Calling ${BASE_URL}/api/cron/pipeline ..."
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            --max-time 90 \
+            "${BASE_URL}/api/cron/pipeline")
+          echo "HTTP Status: ${HTTP_CODE}"
+          cat response.json
+          echo ""
+          if [ "${HTTP_CODE}" -ne 200 ]; then
+            echo "Pipeline trigger failed with status ${HTTP_CODE}"
+            exit 1
+          fi

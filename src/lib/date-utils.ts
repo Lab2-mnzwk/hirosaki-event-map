@@ -1,0 +1,79 @@
+import type { EventRecord } from "@/types/domain";
+
+const WEEKDAYS_JA = ["日", "月", "火", "水", "木", "金", "土"];
+
+/** YYYY-MM-DD (JST) を取得 */
+export function getTodayJstKey(): string {
+  const now = new Date();
+  const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  const y = jst.getUTCFullYear();
+  const m = String(jst.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(jst.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function addDaysToKey(dateKey: string, offset: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + offset));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+export function generateDateRangeKeys(startKey: string, days: number): string[] {
+  return Array.from({ length: days }, (_, i) => addDaysToKey(startKey, i));
+}
+
+export function getJstKeyFromIso(iso: string): string {
+  const dt = new Date(iso);
+  const jst = new Date(dt.getTime() + 9 * 60 * 60 * 1000);
+  return `${jst.getUTCFullYear()}-${String(jst.getUTCMonth() + 1).padStart(2, "0")}-${String(jst.getUTCDate()).padStart(2, "0")}`;
+}
+
+export function formatJstDateLabel(dateKey: string): {
+  short: string;
+  full: string;
+  weekday: string;
+  isWeekend: boolean;
+} {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const wd = dt.getUTCDay();
+  const weekday = WEEKDAYS_JA[wd];
+  return {
+    short: `${m}/${d}`,
+    full: `${y}年${m}月${d}日(${weekday})`,
+    weekday,
+    isWeekend: wd === 0 || wd === 6,
+  };
+}
+
+export function formatJstTime(iso: string | null): string {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  const jst = new Date(dt.getTime() + 9 * 60 * 60 * 1000);
+  return `${String(jst.getUTCHours()).padStart(2, "0")}:${String(jst.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+export function isEventOnDateKey(ev: EventRecord, dateKey: string): boolean {
+  const dayStart = new Date(`${dateKey}T00:00:00+09:00`).getTime();
+  const dayEnd = new Date(`${dateKey}T23:59:59+09:00`).getTime();
+  return ev.occurrences.some((occ) => {
+    const s = new Date(occ.startAt).getTime();
+    const e = occ.endAt ? new Date(occ.endAt).getTime() : s;
+    return s <= dayEnd && e >= dayStart;
+  });
+}
+
+/** 選択日に対してイベントが「当日開催」「+1〜2日後予告」「その他」かを判定 */
+export function getEventTimelinePhase(
+  ev: EventRecord,
+  selectedDateKey: string,
+  previewDays: number
+): "active" | "upcoming" | "none" {
+  if (isEventOnDateKey(ev, selectedDateKey)) return "active";
+  for (let offset = 1; offset <= previewDays; offset++) {
+    if (isEventOnDateKey(ev, addDaysToKey(selectedDateKey, offset))) {
+      return "upcoming";
+    }
+  }
+  return "none";
+}
