@@ -31,6 +31,10 @@ jobs:
           echo "HTTP Status: ${HTTP_CODE}"
           cat response.json
           echo ""
+          if [ "${HTTP_CODE}" -eq 409 ]; then
+            echo "別の巡回が実行中のためスキップしました（次回の定期実行で再試行されます）"
+            exit 0
+          fi
           if [ "${HTTP_CODE}" -ne 200 ]; then
             echo "Pipeline trigger failed with status ${HTTP_CODE}"
             exit 1

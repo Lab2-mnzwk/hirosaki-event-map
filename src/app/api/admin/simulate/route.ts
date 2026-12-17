@@ -129,6 +129,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "シミュレーション入力が不正です。" }, { status: 400 });
     }
+    console.error("[admin/simulate] シミュレーションに失敗しました。", err);
     return NextResponse.json({ error: "シミュレーションに失敗しました。" }, { status: 500 });
   }
 }

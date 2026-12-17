@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
 
       if (batch.addedEvents.length > 0) {
         store.cronRuns.unshift({
-          id: `run-webhook-${Date.now()}`,
+          id: `run-webhook-${crypto.randomUUID()}`,
           jobName: `webhook:${parsed.sourceAgent}`,
           startedAt: new Date().toISOString(),
           finishedAt: new Date().toISOString(),
@@ -119,6 +119,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "ペイロード形式が不正です。", details: err.flatten() }, { status: 400 });
     }
+    console.error("[ingest/webhook] Webhook 受信処理に失敗しました。", err);
     return NextResponse.json({ error: "Webhook 受信処理に失敗しました。" }, { status: 500 });
   }
 }

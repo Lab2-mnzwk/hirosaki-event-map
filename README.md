@@ -56,20 +56,48 @@ npm run dev
 
 ### Supabase への切替（`DATA_BACKEND=supabase`）
 
-1. `supabase/migrations/` の SQL を **0001 → 0002 → 0003 → 0004 の順にすべて**適用（Supabase CLI の `supabase db push`、または SQL Editor）
+1. `supabase/migrations/` の SQL を **0001 → 0006 の順にすべて**適用（Supabase CLI の `supabase db push`、または SQL Editor）
    * `0002_enable_rls.sql`：全テーブル RLS 有効化。anon キーでは「公開済みイベント・会場・市町村」の公開列しか読めません
    * `0003_crawl_tracking.sql`：巡回の最終確認日時・連続未検出回数
    * `0004_app_model_alignment.sql`：ID を text 化（`evt-off-…` 等の決定的IDで UPSERT するため）、表示用列の追加、差分保存 RPC `apply_store_changes`（service_role 専用）
+   * `0005_submission_limits.sql`：投稿・下書き解析・主催者登録の送信回数制限（10分枠。IPはハッシュ化して保存）。**未適用だとサーバーごとのメモリ制限に落ち、実質無効**になります（Vercel ログに `[submission-limit]` が出ます）
+   * `0006_job_locks.sql`：巡回の同時実行防止ロック。**未適用だと巡回（定期・手動とも）は 500 で止まります**
 2. 環境変数：`DATA_BACKEND=supabase`・`SUPABASE_URL`・`SUPABASE_SERVICE_ROLE_KEY`（サーバー専用。`NEXT_PUBLIC_` を付けない）
-3. 初回アクセス時に、コード側のシード会場・公的情報源のうち DB に無いものが自動追加されます（既存行は変更しません）。サンプルイベント・サンプル主催者は投入されません
+3. 初回アクセス時に、コード側のシード会場・公的情報源のうち DB に無いものが自動追加されます。サンプルイベント・サンプル主催者は投入されません
 
 保存方式：ルートは `getDataStore()`（`src/lib/data/`）経由で永続化します。巡回・取込・管理操作は「読み込み → 処理 → **変更された列だけ**を1トランザクションで反映」するため、数十秒かかる巡回の途中で管理者が行った非公開化などを巡回結果で上書きしません。公開API（タイムライン・投稿・主催者登録）は全件読み込みをせず、期間指定のクエリ／1件挿入のみを行います。
 
-* PostgreSQL スキーマ：`supabase/migrations/0001〜0004`
+### 会場・公的情報源マスターを変更したとき
+
+自動追加されるのは **DB に無いID だけ**です。`src/data/venues.ts`・`src/data/official-sources.ts` の**既存行**（名前・別名・座標・巡回設定など）を直しても、それだけでは本番DBに反映されません。デプロイ後に次を実行してください。
+
+```bash
+npm run sync:master            # 差分を表示するだけ
+npm run sync:master -- --apply # 反映する
+```
+
+* 保存先は `.env.local` の `DATA_BACKEND` に従います。本番へ反映するときだけ `DATA_BACKEND=supabase` と Supabase の接続情報を設定して実行してください
+* コードで定義している列だけを上書きします。情報源の巡回状態（最終取得日時・連続エラー数）と稼働フラグ（`isActive`）は DB の値を残します
+* コードから消した会場・情報源は削除しません（参考として一覧表示します）。不要なら、紐づくイベントが無いことを確かめてから SQL で削除してください
+
+### 定期実行（GitHub Actions）
+
+* `.github/workflows/sync-events.yml` が 6時間おき（JST 5:00 / 11:00 / 17:00 / 23:00）に `/api/cron/pipeline` を呼びます。Actions タブから手動実行も可能です
+* Vercel Cron は使っていません（`vercel.json` に設定なし）
+* リポジトリの `Settings → Secrets and variables → Actions` に登録：
+  * `APP_BASE_URL`：デプロイ先 URL（例：`https://hirosaki-event-map.vercel.app`）
+  * `CRON_SECRET`：Vercel の環境変数と同じランダム文字列
+* 巡回は同時に1本だけです。定期実行・管理画面の手動巡回が重なった場合、後から来た方は 409（別の巡回が実行中）で何もせず終わります。Actions 側は 409 を成功（スキップ）扱いにします
+* **公開リポジトリの定期実行は、リポジトリに60日間コミット等の活動が無いと GitHub が自動停止します。** 停止すると Actions タブに案内が出るので「Enable workflow」で再開してください
+
+### 障害時に見る場所
+
+* 巡回結果：`/admin` の実行ログ（Supabase の `cron_runs` テーブル。DB からは削除されず残ります）
+* エラー詳細：Vercel の Runtime Logs。API の失敗は `[cron/pipeline]`・`[admin/crawl-official]`・`[submissions]`・`[submission-limit]` などの接頭辞付きで出力されます
+* ロックが残った場合：期限（2分）で自動解除されます。急ぐ場合は Supabase で `delete from job_locks where name = 'crawl_pipeline';`
+
+### 構成ファイル
+
+* PostgreSQL スキーマ：`supabase/migrations/0001〜0006`
 * 環境変数テンプレート：`.env.example`
-* 日次バッチ設定（Vercel Cron）：`vercel.json`（`/api/cron/pipeline`）
-* **無料・高頻度定期実行（GitHub Actions）：** `.github/workflows/sync-events.yml`
-  * 6時間おき（JST 5:00 / 11:00 / 17:00 / 23:00）＋手動実行ボタン対応
-  * GitHub リポジトリの `Settings → Secrets and variables → Actions` に以下2つを登録するだけで自動稼働します：
-    * `APP_BASE_URL`：デプロイ先 URL（例：`https://hirosaki-event-map.vercel.app`）
-    * `CRON_SECRET`：Vercel 環境変数と同じランダム文字列
+* 定期実行：`.github/workflows/sync-events.yml`

@@ -13,7 +13,7 @@ import { detectEventStatus, detectIsFree, parseOfficialDates, type ParsedJapanes
 import { resolveEventLocation } from "@/lib/pipeline/location";
 
 const USER_AGENT =
-  "HirosakiEventMapBot/0.2 (+https://github.com/hirosaki-event-map; polite wide-area municipal crawler)";
+  "HirosakiEventMapBot/0.2 (+https://github.com/Lab2-mnzwk/hirosaki-event-map; polite wide-area municipal crawler)";
 
 /** 市民イベント候補キーワード */
 const EVENT_TITLE_INCLUDE =

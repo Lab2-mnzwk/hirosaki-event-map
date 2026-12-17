@@ -400,8 +400,8 @@ function parseSimpleDate(text: string, referenceIso: string): { startAt: string 
 }
 
 /**
- * Gemini API が設定されている場合は構造化抽出を実行し、
- * 未設定（ローカルMVP/オフライン検証）時はルールベースの決定論的抽出へフォールバックする。
+ * ルールベースの決定論的抽出（外部APIは呼ばない）。
+ * ※ LLM（Gemini 等）による抽出は未実装。導入する場合はここを差し替え、コストとタイムアウトの上限を設けること。
  */
 export async function extractEventsFromText(params: {
   text: string;

@@ -7,6 +7,9 @@ import type { DataStore } from "@/lib/data/types";
  */
 let queue: Promise<unknown> = Promise.resolve();
 
+/** 同一プロセス内のロック（ローカル開発用。名前 → 期限の epoch ms） */
+const jobLocks = new Map<string, number>();
+
 function serialize<T>(task: () => Promise<T>): Promise<T> {
   const run = queue.then(task, task);
   queue = run.catch(() => undefined);
@@ -58,5 +61,18 @@ export const jsonDataStore: DataStore = {
       if (JSON.stringify(store) !== before) writeStore(store);
       return result;
     });
+  },
+
+  async withJobLock(name, ttlMs, fn) {
+    const now = Date.now();
+    const lockedUntil = jobLocks.get(name);
+    if (lockedUntil !== undefined && lockedUntil > now) return { acquired: false };
+    const myUntil = now + ttlMs;
+    jobLocks.set(name, myUntil);
+    try {
+      return { acquired: true, value: await fn() };
+    } finally {
+      if (jobLocks.get(name) === myUntil) jobLocks.delete(name);
+    }
   },
 };

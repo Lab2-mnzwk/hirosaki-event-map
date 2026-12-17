@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "crawl:preview": "tsx scripts/preview-official.ts"
+    "crawl:preview": "tsx scripts/preview-official.ts",
+    "sync:master": "tsx --env-file-if-exists=.env.local scripts/sync-master-data.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

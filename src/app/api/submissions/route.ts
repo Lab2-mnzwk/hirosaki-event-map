@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
     const endAt = parsed.endTime ? `${parsed.date}T${parsed.endTime}:00+09:00` : null;
 
     const newEvent: EventRecord = {
-      id: `evt-manual-${Date.now()}`,
+      id: `evt-manual-${crypto.randomUUID()}`,
       organizerId: null,
       organizerName: parsed.organizerName.trim(),
       sourceTrustTier: "community_manual",
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
       lastEndAt: endAt,
       occurrences: [
         {
-          id: `occ-manual-${Date.now()}`,
+          id: `occ-manual-${crypto.randomUUID()}`,
           startAt,
           endAt,
           isAllDay: false,
@@ -124,6 +124,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof z.ZodError) {
       return NextResponse.json({ error: "入力内容を確認してください。", details: err.flatten() }, { status: 400 });
     }
+    console.error("[submissions] 投稿処理に失敗しました。", err);
     return NextResponse.json({ error: "投稿処理に失敗しました。" }, { status: 500 });
   }
 }
