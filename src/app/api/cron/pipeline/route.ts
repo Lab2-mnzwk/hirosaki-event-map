@@ -152,7 +152,7 @@ export async function GET(req: NextRequest) {
                 hintedMunicipality: cand.municipalityHint,
                 venues: store.venues,
                 defaultVenueId: org.defaultVenueId,
-                enableExternalGeocoding: false,
+                enableExternalGeocoding: Boolean(cand.rawAddress),
               });
               if (loc.status === "out_of_area") {
                 continue;
@@ -201,7 +201,7 @@ export async function GET(req: NextRequest) {
                       hintedMunicipality: cand.municipalityHint,
                       venues: store.venues,
                       defaultVenueId: org.defaultVenueId,
-                      enableExternalGeocoding: false,
+                      enableExternalGeocoding: Boolean(cand.rawAddress),
                     });
                     if (loc.status === "out_of_area") {
                       skipped++;

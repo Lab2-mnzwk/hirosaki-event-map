@@ -84,6 +84,11 @@ export function scheduleLinks(key: ScheduleKey, url: string, html: string, today
       if (!match || !m) return;
       month = +m[1];
       year = +match[1] + Number(+match[2] >= 10 && month <= 3);
+    } else if (key === "aomori_tourism") {
+      if (target.pathname === "/event/index_2_1________.html") {
+        months.set("page-2", target.href);
+      }
+      return;
     } else return;
     const ym = year + "-" + String(month).padStart(2, "0");
     target.hash = "";
@@ -311,6 +316,284 @@ function tsugarukoiki($: CheerioAPI, url: string, ref: string): OfficialListing[
   return items;
 }
 
+function resolveTripTsugaruMunicipality(areaText: string): MunicipalityCode | null {
+  const normalized = clean(areaText);
+  if (!normalized || normalized === "―" || normalized === "-") return null;
+  for (const m of MUNICIPALITIES) {
+    if (normalized.includes(m.name)) return m.code;
+  }
+  if (/弘南鉄道大鰐線/.test(normalized)) return "owani";
+  return null;
+}
+
+function cleanTripTsugaruTitle(raw: string): { title: string; requiresReservation: boolean } {
+  // NFKC 正規化前に丸数字（①〜㉛）と先頭絵文字を除去する（NFKC が ① を 1 に変換するため）
+  const requiresReservation = /【要予約】|【要申込】/.test(raw);
+  const stripped = raw
+    .replace(/^[\p{Extended_Pictographic}\u200D\uFE0F\u{1F3FB}-\u{1F3FF}\s]+/gu, "")
+    .replace(/^【(?:要予約|要申込)】\s*/, "")
+    .replace(/\s*[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳㉑㉒㉓㉔㉕㉖㉗㉘㉙㉚㉛](?:\s*※(?:初日|最終日))?$/u, "")
+    .replace(/\s*※(?:初日|最終日)$/, "");
+  return { title: clean(stripped), requiresReservation };
+}
+
+function inferVenueFromTitleOrUrl(title: string, detailUrl?: string): string | undefined {
+  const hay = `${title} ${detailUrl ?? ""}`.normalize("NFKC");
+  for (const v of SEED_VENUES) {
+    if (hay.includes(v.name) || v.aliases.some(a => a.length >= 3 && hay.includes(a))) {
+      return v.name;
+    }
+  }
+  if (/hirorosquare\.jp/i.test(detailUrl ?? "")) return "ヒロロ（弘前市民文化交流館）";
+  if (/hirosaki-kaikan\.jp/i.test(detailUrl ?? "")) return "弘前市民会館";
+  if (/hirosaki-moca\.jp/i.test(detailUrl ?? "")) return "弘前れんが倉庫美術館";
+  if (/hirosaki-bach-ensemble|教会コンサート/.test(hay)) return "日本キリスト教団弘前教会";
+  if (/takaoka-rekishikan/i.test(detailUrl ?? "")) return "高岡の森弘前藩歴史館";
+  return undefined;
+}
+
+function parseTripTsugaruHeadingYm(heading: string, ref: string): { year: number; month: number } | null {
+  const norm = clean(heading);
+  if (!norm || /※終了|終了/.test(norm)) return null;
+  const reiwa = norm.match(/令和\s*(元|\d{1,2})年\s*(\d{1,2})月/);
+  if (reiwa) {
+    const y = 2018 + (reiwa[1] === "元" ? 1 : Number(reiwa[1]));
+    const mo = Number(reiwa[2]);
+    if (mo >= 1 && mo <= 12) return { year: y, month: mo };
+  }
+  const western = norm.match(/(20\d{2})年\s*(\d{1,2})月/);
+  if (western) {
+    const mo = Number(western[2]);
+    if (mo >= 1 && mo <= 12) return { year: Number(western[1]), month: mo };
+  }
+  const monthOnly = norm.match(/^(\d{1,2})月(?:\s|$)/);
+  if (monthOnly) {
+    const mo = Number(monthOnly[1]);
+    if (mo >= 1 && mo <= 12) {
+      const refY = Number(ref.slice(0, 4));
+      const refM = Number(ref.slice(5, 7));
+      const y = refM >= 10 && mo <= 3 ? refY + 1 : refM <= 3 && mo >= 10 ? refY - 1 : refY;
+      return { year: y, month: mo };
+    }
+  }
+  return null;
+}
+
+function tripTsugaru($: CheerioAPI, url: string, ref: string): OfficialListing[] {
+  const items: OfficialListing[] = [];
+
+  $("table").each((_, tbl) => {
+    const table = $(tbl);
+    const prevHeading = clean(table.prevAll("h2, h3, h4, p, div").first().text());
+    const rows = table.find("tr").toArray();
+    if (rows.length < 2) return;
+    const header = clean($(rows[0]).text());
+    if (!header.includes("開催地") || !header.includes("イベント名")) return;
+
+    const isLongTerm = /長期開催/.test(prevHeading) || /開始順/.test(header);
+    const ym = isLongTerm ? null : parseTripTsugaruHeadingYm(prevHeading, ref);
+    if (!isLongTerm && !ym) return;
+
+    let currentDayText = "";
+    let dayRowspanLeft = 0;
+    const grouped = new Map<string, OfficialListing>();
+
+    for (const row of rows.slice(1)) {
+      const cells = $(row).children("td, th").toArray();
+      if (cells.length < 2) continue;
+      let areaCell: typeof cells[number];
+      let eventCell: typeof cells[number];
+
+      if (dayRowspanLeft > 0 && cells.length === 2) {
+        dayRowspanLeft--;
+        areaCell = cells[0];
+        eventCell = cells[1];
+      } else if (cells.length >= 3) {
+        currentDayText = clean($(cells[0]).text());
+        const rs = Number($(cells[0]).attr("rowspan") ?? "1");
+        dayRowspanLeft = Number.isFinite(rs) && rs > 1 ? rs - 1 : 0;
+        areaCell = cells[1];
+        eventCell = cells[2];
+      } else {
+        continue;
+      }
+
+      const muni = resolveTripTsugaruMunicipality($(areaCell).text());
+      if (!muni) continue;
+
+      const anchors = $(eventCell).find("a[href]").toArray();
+      const entries: Array<{ title: string; requiresReservation: boolean; detailUrl?: string }> = [];
+      if (anchors.length > 0) {
+        for (const a of anchors) {
+          const parsed = cleanTripTsugaruTitle($(a).text());
+          const href = $(a).attr("href");
+          const detail = href && URL.canParse(href, url) ? new URL(href, url) : null;
+          if (parsed.title.length >= 2) {
+            entries.push({
+              title: parsed.title,
+              requiresReservation: parsed.requiresReservation,
+              detailUrl:
+                detail && /^https?:$/.test(detail.protocol) && !detail.username && !detail.password
+                  ? detail.href
+                  : undefined,
+            });
+          }
+        }
+      } else {
+        const parsed = cleanTripTsugaruTitle($(eventCell).text());
+        if (parsed.title.length >= 2 && parsed.title !== "―" && parsed.title !== "-") {
+          entries.push({ title: parsed.title, requiresReservation: parsed.requiresReservation });
+        }
+      }
+
+      for (const entry of entries) {
+        const noteSuffix = entry.requiresReservation ? "\n※要予約" : "";
+        if (isLongTerm) {
+          const dates = parseOfficialDates("期間 " + currentDayText, ref);
+          if (!dates.length) continue;
+          const venue = inferVenueFromTitleOrUrl(entry.title, entry.detailUrl);
+          items.push({
+            title: entry.title,
+            municipality: muni,
+            dates,
+            venue,
+            organizer: "Time Trip Tsugaru（青森県津軽地域観光情報）",
+            text: `開催期間：${currentDayText}${venue ? `\n会場：${venue}` : ""}${noteSuffix}`,
+            detailUrl: entry.detailUrl,
+          });
+        } else if (ym) {
+          const dayNum = Number(currentDayText.match(/^(\d{1,2})/)?.[1]);
+          if (!dayNum || dayNum < 1 || dayNum > 31) continue;
+          const dateStr = `${ym.year}年${ym.month}月${dayNum}日`;
+          const dates = parseOfficialDates("開催日 " + dateStr, ref);
+          if (!dates.length) continue;
+          const venue = inferVenueFromTitleOrUrl(entry.title, entry.detailUrl);
+          const groupKey = `${muni}#${entry.title.toLowerCase()}`;
+          const prev = grouped.get(groupKey);
+          if (prev) {
+            prev.dates.push(...dates);
+            if (!prev.detailUrl && entry.detailUrl) prev.detailUrl = entry.detailUrl;
+            if (!prev.venue && venue) prev.venue = venue;
+          } else {
+            grouped.set(groupKey, {
+              title: entry.title,
+              municipality: muni,
+              dates: [...dates],
+              venue,
+              organizer: "Time Trip Tsugaru（青森県津軽地域観光情報）",
+              text: `開催日：${dateStr}${venue ? `\n会場：${venue}` : ""}${noteSuffix}`,
+              detailUrl: entry.detailUrl,
+            });
+          }
+        }
+      }
+    }
+
+    for (const item of grouped.values()) {
+      items.push(item);
+    }
+  });
+
+  return items;
+}
+
+const AOMORI_TOURISM_OUTSIDE_HINT =
+  /アスパム|青森夜市|八甲田丸|浅虫|田舎館|五所川原|青森県立美術館|あおもり灯り|あおもり冬のワンダーランド|あおもりホワイトビーチ|青森冬まつり|もつけ祭り|ストーブ列車|津軽鉄道|深浦|鰺ヶ沢|鯵ヶ沢|中泊|外ヶ浜|今別|蓬田|平内|十和田|八戸|三沢|むつ|下北|野辺地/;
+
+function aomoriTourism($: CheerioAPI, url: string, ref: string): OfficialListing[] {
+  const items: OfficialListing[] = [];
+  const seen = new Set<string>();
+  $(".spotList dl").each((_, dl) => {
+    const box = $(dl);
+    const title = clean(box.find("dt").first().text());
+    const areaTags = box.find("ul li").map((__, li) => clean($(li).text())).get().join(" ");
+    const timeText = clean(box.find("time").first().text());
+    const desc = clean(box.find("dd").eq(2).text());
+    const href = box.find("a[href*='detail_']").first().attr("href");
+    if (!title || !href || !areaTags.includes("津軽")) return;
+    if (AOMORI_TOURISM_OUTSIDE_HINT.test(title + " " + desc)) return;
+    if (!URL.canParse(href, url)) return;
+    const detail = new URL(href, url);
+    if (detail.origin !== new URL(url).origin || seen.has(detail.href)) return;
+    seen.add(detail.href);
+
+    const inferredMuni = inferMunicipalityFromText(title + " " + desc);
+    if (!inferredMuni) return;
+    const dates = parseOfficialDates("開催期間 " + timeText.replace(/…$/, ""), ref);
+    if (!dates.length) return;
+    const venue = inferVenueFromTitleOrUrl(title + " " + desc, detail.href);
+    items.push({
+      title,
+      municipality: inferredMuni,
+      dates,
+      venue,
+      organizer: "青森県観光情報サイト Amazing AOMORI",
+      text: [timeText, desc, venue ? `会場：${venue}` : ""].filter(Boolean).join("\n"),
+      detailUrl: detail.href,
+    });
+  });
+  return items;
+}
+
+/** Amazing AOMORI 詳細ページの構造化 <dl>（エリア・開催期間・開催時間・開催場所・住所）から高精度補完する */
+export function enrichAomoriTourismDetailHtml(
+  html: string,
+  item: OfficialListing,
+  ref: string
+): OfficialListing | null {
+  const $ = load(html);
+  const fields = new Map<string, string>();
+  $("dl").each((_, dl) => {
+    let key = "";
+    $(dl).children("dt, dd").each((__, el) => {
+      const txt = clean($(el).text());
+      if (el.tagName === "dt") {
+        key = txt;
+      } else if (key && txt) {
+        const prev = fields.get(key);
+        fields.set(key, prev ? `${prev} ${txt}` : txt);
+      }
+    });
+  });
+
+  const areaField = fields.get("エリア") ?? "";
+  if (areaField) {
+    const matchedMuni = MUNICIPALITIES.find(m => areaField.includes(m.name));
+    if (!matchedMuni) return null; // 青森市・田舎館村・五所川原市等のエリア外を厳密除外
+    item = { ...item, municipality: matchedMuni.code };
+  }
+
+  const period = fields.get("開催期間") ?? "";
+  const hours = fields.get("開催時間") ?? "";
+  const place = fields.get("開催場所") ?? "";
+  const address = fields.get("住所") ?? "";
+  const fee = fields.get("料金") ?? fields.get("入場料") ?? "";
+
+  let dates = item.dates;
+  if (period) {
+    const parsedPeriod = parseOfficialDates(`開催期間 ${period}${hours ? " " + hours : ""}`, ref);
+    if (parsedPeriod.length > 0) {
+      dates = parsedPeriod;
+    }
+  }
+
+  const venue = place || item.venue;
+  const textParts = [
+    period ? `開催期間：${period}` : "",
+    hours ? `開催時間：${hours}` : "",
+    venue ? `会場：${venue}` : "",
+    address ? `住所：${address}` : "",
+    fee ? `料金：${fee}` : "",
+  ].filter(Boolean);
+
+  return {
+    ...item,
+    dates,
+    venue,
+    text: textParts.length > 0 ? textParts.join("\n") : item.text,
+  };
+}
+
 export function enrichScheduleListingFromDetailHtml(
   html: string,
   item: OfficialListing,
@@ -378,6 +661,8 @@ export function parseSchedule(key: ScheduleKey, url: string, html: string, ref: 
   if (key === "aeon_tsugaru") return aeonTsugaru($, url, ref);
   if (key === "sakurano_hirosaki") return sakuranoHirosaki($, url, ref);
   if (key === "tsugarukoiki") return tsugarukoiki($, url, ref);
+  if (key === "trip_tsugaru") return tripTsugaru($, url, ref);
+  if (key === "aomori_tourism") return aomoriTourism($, url, ref);
   if (key === "bunka") return cultureCenter($, url, ref);
 
   const items: OfficialListing[] = [];

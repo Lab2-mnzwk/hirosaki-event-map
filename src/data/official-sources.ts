@@ -29,6 +29,12 @@ export const SCHEDULE_SOURCES = [
   { id: "os-hirosaki-bunka", name: "弘前文化センター", parserKey: "bunka",
     municipalityCode: "hirosaki", orgType: "public_facility",
     sourceUrl: "https://www.city.hirosaki.aomori.jp/hirosakibunka/" },
+  { id: "os-trip-tsugaru", name: "青森県津軽地域観光情報 ツガルツナガルカレンダー", parserKey: "trip_tsugaru",
+    municipalityCode: null, orgType: "tourism_assoc",
+    sourceUrl: "https://www.trip-tsugaru.com/10346/" },
+  { id: "os-aomori-tourism", name: "青森県公式観光情報 Amazing AOMORI", parserKey: "aomori_tourism",
+    municipalityCode: null, orgType: "tourism_assoc",
+    sourceUrl: "https://aomori-tourism.com/event/index.html" },
 ] as const;
 
 export type ScheduleKey = (typeof SCHEDULE_SOURCES)[number]["parserKey"];

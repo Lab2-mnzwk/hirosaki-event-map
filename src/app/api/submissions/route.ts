@@ -5,6 +5,7 @@ import { MUNICIPALITY_MAP } from "@/data/municipalities";
 import type { EventRecord, MunicipalityCode } from "@/types/domain";
 import { isSafeHttpUrl } from "@/lib/html-safety";
 import { enforceSubmissionLimit } from "@/lib/submission-limit";
+import { resolveEventLocation } from "@/lib/pipeline/location";
 
 const submissionSchema = z.object({
   organizerName: z.string().min(2).max(80),
@@ -89,6 +90,27 @@ export async function POST(req: NextRequest) {
     const timeRange = parsed.endTime ? `${parsed.startTime}〜${parsed.endTime}` : `${parsed.startTime}〜`;
     const scheduleNote = isMultiDay ? `${md(parsed.date)}〜${md(endDate)}（会期） ${timeRange}` : timeRange;
 
+    // 会場一覧にない手入力の場合も、会場辞書照合＋住所があれば無料の国土地理院APIで座標を自動解決する
+    let resolvedManual = null as Awaited<ReturnType<typeof resolveEventLocation>> | null;
+    if (!matchedVenue && (parsed.customVenueName?.trim() || parsed.customAddress?.trim())) {
+      const candidate = await resolveEventLocation({
+        rawText: `${parsed.customVenueName ?? ""} ${parsed.customAddress ?? ""}`,
+        rawVenueName: parsed.customVenueName?.trim() || null,
+        rawAddress: parsed.customAddress?.trim() || null,
+        hintedMunicipality: parsed.municipalityCode,
+        venues: venues.filter((v) => v.municipalityCode === parsed.municipalityCode),
+        enableExternalGeocoding: Boolean(parsed.customAddress?.trim()),
+      });
+      if (
+        candidate.status === "resolved" &&
+        candidate.municipalityCode === parsed.municipalityCode &&
+        candidate.latitude !== null &&
+        candidate.longitude !== null
+      ) {
+        resolvedManual = candidate;
+      }
+    }
+
     const newEvent: EventRecord = {
       id: `evt-manual-${crypto.randomUUID()}`,
       organizerId: null,
@@ -102,13 +124,13 @@ export async function POST(req: NextRequest) {
       isFree: parsed.isFree,
       priceText: parsed.priceText || (parsed.isFree ? "入場・参加無料" : null),
       municipalityCode: parsed.municipalityCode,
-      venueId: matchedVenue?.id ?? null,
-      venueName: matchedVenue?.name ?? (parsed.customVenueName?.trim() || `${muni.name}内会場`),
+      venueId: matchedVenue?.id ?? resolvedManual?.venueId ?? null,
+      venueName: matchedVenue?.name ?? parsed.customVenueName?.trim() ?? resolvedManual?.venueName ?? `${muni.name}内会場`,
       rawLocationText: parsed.customVenueName?.trim() || matchedVenue?.name || null,
-      resolvedAddress: matchedVenue?.address ?? (parsed.customAddress?.trim() || `青森県${muni.name}`),
-      resolvedLat: matchedVenue?.latitude ?? muni.centerLat,
-      resolvedLng: matchedVenue?.longitude ?? muni.centerLng,
-      locationSource: matchedVenue ? "master_dict" : "manual",
+      resolvedAddress: matchedVenue?.address ?? parsed.customAddress?.trim() ?? resolvedManual?.address ?? `青森県${muni.name}`,
+      resolvedLat: matchedVenue?.latitude ?? resolvedManual?.latitude ?? muni.centerLat,
+      resolvedLng: matchedVenue?.longitude ?? resolvedManual?.longitude ?? muni.centerLng,
+      locationSource: matchedVenue ? "master_dict" : resolvedManual?.locationSource ?? "manual",
       scheduleNote,
       firstStartAt: startAt,
       lastEndAt: endAt,

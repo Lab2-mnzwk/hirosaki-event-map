@@ -6,7 +6,7 @@ import type {
   RuntimeStoreData,
 } from "@/types/domain";
 import { SCHEDULE_SOURCES, type ScheduleKey } from "@/data/official-sources";
-import { detailTableDates, enrichScheduleListingFromDetailHtml, parseSchedule, scheduleLinks, scheduleForUrl, type OfficialListing } from "./official-schedules";
+import { detailTableDates, enrichAomoriTourismDetailHtml, enrichScheduleListingFromDetailHtml, parseSchedule, scheduleLinks, scheduleForUrl, type OfficialListing } from "./official-schedules";
 import { addDaysToKey, getJstKeyFromIso } from "@/lib/date-utils";
 import { MUNICIPALITY_MAP } from "@/data/municipalities";
 import { detectEventStatus, detectIsFree, parseOfficialDates, type ParsedJapaneseDate } from "@/lib/pipeline/extractor";
@@ -17,11 +17,11 @@ const USER_AGENT =
 
 /** 市民イベント候補キーワード */
 const EVENT_TITLE_INCLUDE =
-  /参加者募集|募集|開催|イベント|講座|体験|まつり|祭り|フェア|ぷらっと|トーク|展示|マルシェ|教室|ツアー|コンサート|ワークショップ|出初式|企画展|ライトアップ|ウォーク|フェスタ|フェスティバル|収穫|感謝祭|イルミネーション|ライブ|演奏|観覧|特別展|映画|こども食堂|子ども食堂|抽選会|マーケット|クリスマス|新春|講習会|トークショー|オープニング|灯ろう|灯篭|マッコ市|おはなし会|カルタ|寺子屋|雪と子ども|こぎん展|目屋豆腐|サンタ列車|アメリカンフラワー|糸掛け|パステルアート|傾聴講座|新年互礼会|移住者交流会|移住ツアー|科学教室/;
+  /参加者募集|募集|開催|イベント|講座|体験|まつり|祭り|フェア|ぷらっと|トーク|展示|マルシェ|教室|ツアー|コンサート|ワークショップ|出初式|企画展|ライトアップ|ウォーク|フェスタ|フェスティバル|収穫|感謝祭|イルミネーション|ライブ|演奏|観覧|特別展|映画|こども食堂|子ども食堂|抽選会|マーケット|クリスマス|新春|講習会|トークショー|オープニング|灯ろう|灯篭|マッコ市|おはなし会|カルタ|寺子屋|雪と子ども|こぎん展|目屋豆腐|サンタ列車|アメリカンフラワー|糸掛け|パステルアート|傾聴講座|新年互礼会|移住者交流会|移住ツアー|科学教室|餅つき|講演会|アートBOX|収蔵品|クラフト|冬至|雪まつり|スキー|スケート/;
 
 /** 行政事務・注意喚起ノイズ除外キーワード */
 const ADMIN_NOISE_EXCLUDE =
-  /審議会|委員会会議|パブリックコメント|会計年度任用職員|職員(の)?募集|職員採用|採用試験|入札|プロポーザル|意見募集|指定管理者|公売|指名競争|競争入札|受診者募集|検診|健診|詐欺|フィッシング|雪置き場|トイレ.{0,10}(?:閉鎖|使用可能|改修)|商品券.{0,8}参加店|行政相談日|冬季営業時間|休館のお知らせ|年末年始の業務|除雪|水道管|凍結|計画（案）|結果発表|行旅死亡人|給付金|支援金|保育所.*入所|入居者.*募集|テナント募集|絵師を募集|出店者募集|協力店を募集|排雪列車|計画運休|有料広告|広告掲載募集|議会の日程|協賛のお願い|二十歳の成人式|二十歳の集い|オードブル|男女共同参画\s*イベント情報|販売日のお知らせ|農業者向け|県内在住者は対象外|青森県外在住者/;
+  /審議会|委員会会議|パブリックコメント|会計年度任用職員|職員(の)?募集|職員採用|採用試験|入札|プロポーザル|意見募集|指定管理者|公売|指名競争|競争入札|受診者募集|検診|健診|詐欺|フィッシング|雪置き場|トイレ.{0,10}(?:閉鎖|使用可能|改修)|商品券.{0,8}参加店|行政相談日|冬季営業時間|休館のお知らせ|年末年始の業務|除雪|水道管|凍結|計画（案）|結果発表|行旅死亡人|給付金|支援金|保育所.*入所|入居者.*募集|テナント募集|絵師を募集|出店者募集|協力店を募集|排雪列車|計画運休|有料広告|広告掲載募集|議会の日程|協賛のお願い|二十歳の成人式|二十歳の集い|オードブル|男女共同参画\s*イベント情報|販売日のお知らせ|農業者向け|県内在住者は対象外|青森県外在住者|地域計画.*座談会|無事終了|開催されていた/;
 
 export interface MunicipalCrawlConfig {
   municipalityCode: MunicipalityCode;
@@ -52,13 +52,15 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
       "https://www.city.hirosaki.aomori.jp/oshirase/",
       "https://www.hirosaki-kanko.or.jp/cat_index.html?sbt=CAT002",
       "https://www.city.hirosaki.aomori.jp/kurashi/event/index.html",
+      "https://www.city.hirosaki.aomori.jp/hakubutsukan/",
+      "https://www.city.hirosaki.aomori.jp/hakubutsukan/hakubutsukan_ivent.html",
     ],
     allowedHosts: [
       "www.city.hirosaki.aomori.jp",
       "www.hiroro.co.jp",
       "www.hirosaki-kanko.or.jp",
     ],
-    maxPages: 20,
+    maxPages: 22,
   },
   {
     municipalityCode: "kuroishi",
@@ -67,6 +69,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
     attributionText: "出典：黒石市・黒石観光協会・松の湯交流館",
     indexUrls: [
       "https://www.kuroishi-matsunoyu.jp/category/info/",
+      "https://www.kuroishi-matsunoyu.jp/sightseeing/event.html",
       "https://www.city.kuroishi.aomori.jp/",
       "https://kuroishi.or.jp/archives/category/news",
       "https://kuroishi.or.jp/event/winter",
@@ -111,10 +114,11 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
     attributionText: "出典：ふじさき観光（藤崎町）・藤崎町公式サイト",
     indexUrls: [
       "https://www.fujisaki-kanko.jp/",
+      "https://www.town.fujisaki.lg.jp/news/index.cfm/list.1.html",
       "https://www.town.fujisaki.lg.jp/index.cfm/1,html",
     ],
     allowedHosts: ["www.fujisaki-kanko.jp", "www.town.fujisaki.lg.jp"],
-    maxPages: 7,
+    maxPages: 8,
   },
   {
     municipalityCode: "itayanagi",
@@ -128,16 +132,17 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
   {
     municipalityCode: "tsuruta",
     sourceId: "os-tsuruta",
-    organizerLabel: "鶴田町公式・メデタイ・ツルタ",
-    attributionText: "出典：鶴田町公式サイト・メデタイ・ツルタ",
+    organizerLabel: "鶴田町公式・メデタイ・ツルタ・道の駅つるた",
+    attributionText: "出典：鶴田町公式サイト・メデタイ・ツルタ・道の駅つるた",
     indexUrls: [
       "https://www.town.tsuruta.lg.jp/",
       "https://www.town.tsuruta.lg.jp/archive_event.html",
       "https://www.medetai-tsuruta.jp/category/news/event",
       "https://www.medetai-tsuruta.jp/category/news/",
+      "https://www.tsurunosato-aruja.com/",
     ],
-    allowedHosts: ["www.town.tsuruta.lg.jp", "www.medetai-tsuruta.jp"],
-    maxPages: 7,
+    allowedHosts: ["www.town.tsuruta.lg.jp", "www.medetai-tsuruta.jp", "www.tsurunosato-aruja.com"],
+    maxPages: 8,
   },
   {
     municipalityCode: "tsugaru",
@@ -316,8 +321,9 @@ function decodeHtmlEntities(input: string): string {
 
 function htmlToStructuredText(html: string): { title: string; bodyText: string } {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const heading = /新着情報.*板柳町/.test(titleMatch?.[1] ?? "")
-    ? html.match(/<h2[^>]*>([^<]+)<\/h2>/i)?.[1] : undefined;
+  const heading = /新着情報.*板柳町|お知らせタイトル.*ヒロロスクエア/.test(titleMatch?.[1] ?? "")
+    ? (html.match(/<h[12][^>]*>([^<]{3,120})<\/h[12]>/i)?.[1] ?? html.match(/<h3[^>]*>([^<]{3,120})<\/h3>/i)?.[1])
+    : undefined;
   const rawTitle = decodeHtmlEntities(heading ?? titleMatch?.[1] ?? "")
     .replace(/^青森県鶴田町\s*[｜|]\s*/, "")
     .replace(/\s*[-–｜|\/／]\s*(イベント｜ヒロロ|弘前市|(?:一般社団法人)?黒石観光協会|黒石市|松の湯交流館|平川市観光協会|平川市|大鰐温泉観光協会|弘南鉄道(?:株式会社)?|つがる市立図書館|つがる市|板柳町|青森県鶴田町|鶴田町|メデタイ・ツルタ|西目屋村|道の駅「津軽白神」.*|白神山地ビジターセンター|青森県藤崎町.*|おしらせ).*$/, "")
@@ -517,11 +523,14 @@ function listingTitleKey(s: string) {
 // 県と各施設の表記ゆれは転載判定にのみ使い、同じ一覧の回次はIDに残す。
 function titleKey(s: string) {
   return listingTitleKey(s)
-    .replace(/^【(?:ハンドメイドイベント|\d+\/\d+\([^)]+\)開催)】/g, "")
+    .replace(/^【(?:ハンドメイドイベント|要予約|要申込|\d+\/\d+\([^)]+\)開催)】/g, "")
+    .replace(/^20\d{2}(?:[-〜~]20\d{2})?/, "")
+    .replace(/^弘南鉄道大鰐線/, "")
     .replace(/^つがる市立図書館(?:学習講座)?/, "")
     .replace(/【(?:R\d+年|20\d\d年|\d+月)[^】]*】$/i, "")
+    .replace(/\d{1,2}\/\d{1,2}[〜~]\d{1,2}\/\d{1,2}$/, "")
     .replace(/^(?:第\d+回|令和\d+年度)/, "")
-    .replace(/(?:を開催します|開催のお知らせ|参加者募集のお知らせ|開催について|プロムナード|×平川夜市)$/, "");
+    .replace(/(?:を開催します|開催のお知らせ|参加者募集のお知らせ|開催について|プロムナード|×平川夜市|運行)$/, "");
 }
 
 function displayTime(date: ParsedJapaneseDate) {
@@ -589,21 +598,26 @@ export async function crawlSingleOfficialPage(params: {
   let items = useSchedule ? parseSchedule(schedule.parserKey, url, html, ref)
     : detailListings(title, bodyText, html, defaultMunicipalityCode, ref);
 
-  // イオンモールつがる柏・れんが倉庫美術館など、一覧に時刻がないソースは詳細ページから実時刻を補完（ライブ取得時のみ）
+  // イオンモールつがる柏・れんが倉庫美術館・Amazing AOMORI は詳細ページから実時刻・正確エリア・会場を補完（ライブ取得時のみ）
   if (
     Boolean(params.allowedHosts?.length) &&
     useSchedule &&
-    (schedule.parserKey === "aeon_tsugaru" || schedule.parserKey === "moca")
+    (schedule.parserKey === "aeon_tsugaru" ||
+      schedule.parserKey === "moca" ||
+      schedule.parserKey === "aomori_tourism")
   ) {
     const enriched: OfficialListing[] = [];
+    const maxDetailFetches = schedule.parserKey === "aomori_tourism" ? 8 : 14;
     let detailFetches = 0;
     for (const item of items) {
       const inRange = item.dates.some(d => d.startAt && d.startAt.slice(0, 10) <= to && (d.endAt ?? d.startAt).slice(0, 10) >= from);
+      const needsDetail =
+        schedule.parserKey === "aomori_tourism" || item.dates.every(d => !d.hasTime);
       if (
         inRange &&
         item.detailUrl &&
-        item.dates.every(d => !d.hasTime) &&
-        detailFetches < 14 &&
+        needsDetail &&
+        detailFetches < maxDetailFetches &&
         hasCrawlBudget(params.deadlineAt)
       ) {
         try {
@@ -612,7 +626,12 @@ export async function crawlSingleOfficialPage(params: {
             deadlineAt: params.deadlineAt,
             allowedHosts: params.allowedHosts,
           });
-          enriched.push(enrichScheduleListingFromDetailHtml(detailPage.html, item, ref));
+          if (schedule.parserKey === "aomori_tourism") {
+            const detailed = enrichAomoriTourismDetailHtml(detailPage.html, item, ref);
+            if (detailed) enriched.push(detailed);
+          } else {
+            enriched.push(enrichScheduleListingFromDetailHtml(detailPage.html, item, ref));
+          }
           continue;
         } catch (err) {
           if (err instanceof CrawlDeadlineError) {
@@ -691,6 +710,15 @@ export async function crawlSingleOfficialPage(params: {
           duplicate.firstStartAt = start;
           duplicate.lastEndAt = last.endAt ?? (dates.length > 1 ? last.startAt : null);
           duplicate.scheduleNote = scheduleLabel(dates);
+        }
+        // 既存が位置未確定で、新ソース側で会場辞書一致できた場合は座標・会場も高精度化
+        if (!duplicate.venueId && loc.venueId && loc.latitude !== null && loc.longitude !== null) {
+          duplicate.venueId = loc.venueId;
+          duplicate.venueName = loc.venueName ?? duplicate.venueName;
+          duplicate.resolvedAddress = loc.address ?? duplicate.resolvedAddress;
+          duplicate.resolvedLat = loc.latitude;
+          duplicate.resolvedLng = loc.longitude;
+          duplicate.locationSource = loc.locationSource;
         }
         seen.add(duplicate.id);
         continue;
