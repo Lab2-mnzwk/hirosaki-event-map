@@ -49,3 +49,38 @@ body {
 .leaflet-popup-content {
   margin: 12px 14px;
 }
+
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+
+.leaflet-tooltip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (width < 64rem) {
+  .leaflet-touch .leaflet-bar a {
+    width: 42px;
+    height: 42px;
+    line-height: 42px;
+  }
+
+  .leaflet-control-attribution {
+    font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tsugaru-pin-pulse {
+    animation: none;
+  }
+}
+
+@media (width < 64rem) {
+  .public-entry :is(input:not([type="checkbox"], [type="radio"]), textarea, select) {
+    min-height: 44px;
+    font-size: 16px;
+    min-width: 0;
+  }
+}

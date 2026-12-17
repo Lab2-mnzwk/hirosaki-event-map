@@ -63,6 +63,24 @@ export function isEventOnDateKey(ev: EventRecord, dateKey: string): boolean {
   });
 }
 
+/** 当日（予告ピンは次回）の回だけを表示する。日付検索用の仮時刻は表示しない。 */
+export function eventScheduleForDay(ev: EventRecord, selected: string) {
+  const day = isEventOnDateKey(ev, selected)
+    ? selected
+    : ev.occurrences.map(o => getJstKeyFromIso(o.startAt)).filter(d => d > selected).sort()[0]
+      ?? getJstKeyFromIso(ev.firstStartAt);
+  const slots = ev.occurrences.filter(o =>
+    getJstKeyFromIso(o.startAt) <= day && getJstKeyFromIso(o.endAt ?? o.startAt) >= day
+  );
+  const times = slots.map(o => {
+    if (o.datePrecision === "date_only" || o.isAllDay) {
+      return o.datePrecision === "multi_day_range" ? "会期中・時間要確認" : "時間要確認";
+    }
+    return formatJstTime(o.startAt) + "〜" + formatJstTime(o.endAt);
+  });
+  return { day, time: [...new Set(times)].join(" / ") || "時間要確認" };
+}
+
 /** 選択日に対してイベントが「当日開催」「+1〜2日後予告」「その他」かを判定 */
 export function getEventTimelinePhase(
   ev: EventRecord,

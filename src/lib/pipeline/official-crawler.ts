@@ -5,8 +5,11 @@ import type {
   MunicipalityCode,
   RuntimeStoreData,
 } from "@/types/domain";
+import { SCHEDULE_SOURCES, type ScheduleKey } from "@/data/official-sources";
+import { detailTableDates, parseSchedule, scheduleLinks, scheduleForUrl, type OfficialListing } from "./official-schedules";
+import { addDaysToKey, getJstKeyFromIso } from "@/lib/date-utils";
 import { MUNICIPALITY_MAP } from "@/data/municipalities";
-import { detectEventStatus, detectIsFree, parseJapaneseDateAndTime } from "@/lib/pipeline/extractor";
+import { detectEventStatus, detectIsFree, parseOfficialDates, type ParsedJapaneseDate } from "@/lib/pipeline/extractor";
 import { resolveEventLocation } from "@/lib/pipeline/location";
 
 const USER_AGENT =
@@ -18,7 +21,7 @@ const EVENT_TITLE_INCLUDE =
 
 /** 行政事務・注意喚起ノイズ除外キーワード */
 const ADMIN_NOISE_EXCLUDE =
-  /審議会|委員会会議|パブリックコメント|会計年度任用職員|職員(の)?募集|入札|プロポーザル|意見募集|指定管理者|公売|指名競争|競争入札|受診者募集|検診|健診|詐欺|フィッシング|トイレ閉鎖|冬季営業時間|休館のお知らせ|年末年始の業務|除雪|水道管|凍結|計画（案）|結果発表/;
+  /審議会|委員会会議|パブリックコメント|会計年度任用職員|職員(の)?募集|入札|プロポーザル|意見募集|指定管理者|公売|指名競争|競争入札|受診者募集|検診|健診|詐欺|フィッシング|雪置き場|トイレ.{0,10}(?:閉鎖|使用可能|改修)|商品券.{0,8}参加店|行政相談日|冬季営業時間|休館のお知らせ|年末年始の業務|除雪|水道管|凍結|計画（案）|結果発表/;
 
 export interface MunicipalCrawlConfig {
   municipalityCode: MunicipalityCode;
@@ -29,11 +32,16 @@ export interface MunicipalCrawlConfig {
   allowedHosts: string[];
   defaultVenueId?: string;
   maxPages: number;
-  /** 詳細ページURLとして巡回するパスの条件（未指定ならHTML/記事系を自動判定） */
+  scheduleKey?: ScheduleKey;
   allowDirectIndexExtraction?: boolean;
 }
 
 export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
+  ...SCHEDULE_SOURCES.map((s): MunicipalCrawlConfig => ({
+    sourceId: s.id, scheduleKey: s.parserKey, municipalityCode: "hirosaki",
+    organizerLabel: s.name, attributionText: "出典：" + s.name,
+    indexUrls: [s.sourceUrl], allowedHosts: [new URL(s.sourceUrl).hostname], maxPages: 5,
+  })),
   {
     municipalityCode: "hirosaki",
     sourceId: "os-hirosaki-city",
@@ -42,7 +50,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
     indexUrls: [
       "https://www.hiroro.co.jp/",
       "https://www.city.hirosaki.aomori.jp/oshirase/",
-      "https://www.hirosaki-kanko.or.jp/new_list.html",
+      "https://www.hirosaki-kanko.or.jp/cat_index.html?sbt=CAT002",
       "https://www.city.hirosaki.aomori.jp/kurashi/event/index.html",
     ],
     allowedHosts: [
@@ -50,7 +58,7 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
       "www.hiroro.co.jp",
       "www.hirosaki-kanko.or.jp",
     ],
-    maxPages: 18,
+    maxPages: 25,
   },
   {
     municipalityCode: "kuroishi",
@@ -64,7 +72,6 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
       "https://kuroishi.or.jp/event",
     ],
     allowedHosts: ["kuroishi.or.jp"],
-    defaultVenueId: "v-komise",
     maxPages: 8,
   },
   {
@@ -74,7 +81,6 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
     attributionText: "出典：平川市観光協会",
     indexUrls: ["https://hirakawa-kankou.com/event/", "https://hirakawa-kankou.com/"],
     allowedHosts: ["hirakawa-kankou.com"],
-    defaultVenueId: "v-saruka-park",
     maxPages: 6,
   },
   {
@@ -95,7 +101,6 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
     attributionText: "出典：ふじさき観光（藤崎町）",
     indexUrls: ["https://www.fujisaki-kanko.jp/", "https://www.town.fujisaki.lg.jp/"],
     allowedHosts: ["www.fujisaki-kanko.jp", "www.town.fujisaki.lg.jp"],
-    defaultVenueId: "v-shokusai-terrace",
     maxPages: 5,
   },
   {
@@ -105,7 +110,6 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
     attributionText: "出典：板柳町公式サイト",
     indexUrls: ["https://www.town.itayanagi.aomori.jp/info/index.php"],
     allowedHosts: ["www.town.itayanagi.aomori.jp"],
-    defaultVenueId: "v-itayanagi-furusato",
     maxPages: 5,
   },
   {
@@ -115,7 +119,6 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
     attributionText: "出典：メデタイ・ツルタ（鶴田町）",
     indexUrls: ["https://www.medetai-tsuruta.jp/category/news/", "https://www.medetai-tsuruta.jp/"],
     allowedHosts: ["www.medetai-tsuruta.jp"],
-    defaultVenueId: "v-michi-tsuruta",
     maxPages: 5,
   },
   {
@@ -125,7 +128,6 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
     attributionText: "出典：つがる市公式サイト",
     indexUrls: ["https://www.city.tsugaru.aomori.jp/calendar.html", "https://www.city.tsugaru.aomori.jp/"],
     allowedHosts: ["www.city.tsugaru.aomori.jp"],
-    defaultVenueId: "v-matsunoyakata",
     maxPages: 6,
   },
   {
@@ -135,7 +137,6 @@ export const MUNICIPAL_CRAWL_CONFIGS: MunicipalCrawlConfig[] = [
     attributionText: "出典：西目屋村・白神山地ビジターセンター",
     indexUrls: ["https://www.shirakami-visitor.jp/event.html", "https://www.nishimeya.jp/"],
     allowedHosts: ["www.shirakami-visitor.jp", "www.nishimeya.jp", "www.tsugaru-shirakami.com"],
-    defaultVenueId: "v-shirakami-vc",
     maxPages: 5,
     allowDirectIndexExtraction: true,
   },
@@ -154,7 +155,9 @@ export function findCrawlConfigForUrl(rawUrl: string): MunicipalCrawlConfig | nu
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
   if (parsed.username || parsed.password || parsed.port) return null;
-  return MUNICIPAL_CRAWL_CONFIGS.find((c) => c.allowedHosts.includes(parsed.hostname)) ?? null;
+  const schedule = scheduleForUrl(rawUrl);
+  return MUNICIPAL_CRAWL_CONFIGS.find(c => schedule ? c.sourceId === schedule.id :
+    !c.scheduleKey && c.allowedHosts.includes(parsed.hostname)) ?? null;
 }
 
 export interface OfficialCrawlPageResult {
@@ -281,13 +284,16 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
-    .replace(/&times;/gi, "×");
+    .replace(/&times;/gi, "×")
+    .replace(/&#8211;|&ndash;/gi, "–");
 }
 
 function htmlToStructuredText(html: string): { title: string; bodyText: string } {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const rawTitle = decodeHtmlEntities(titleMatch?.[1] ?? "")
-    .replace(/\s*[-｜|]\s*(弘前市|黒石観光協会|平川市観光協会|つがる市|板柳町|メデタイ・ツルタ|西目屋村|白神山地ビジターセンター).*$/, "")
+  const heading = /新着情報.*板柳町/.test(titleMatch?.[1] ?? "")
+    ? html.match(/<h2[^>]*>([^<]+)<\/h2>/i)?.[1] : undefined;
+  const rawTitle = decodeHtmlEntities(heading ?? titleMatch?.[1] ?? "")
+    .replace(/\s*[-–｜|]\s*(イベント｜ヒロロ|弘前市|(?:一般社団法人)?黒石観光協会|平川市観光協会|つがる市|板柳町|メデタイ・ツルタ|西目屋村|白神山地ビジターセンター).*$/, "")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -300,6 +306,7 @@ function htmlToStructuredText(html: string): { title: string; bodyText: string }
 
   const cleaned = decodeHtmlEntities(
     sliced
+      .replace(/<!--[\s\S]*?-->/g, "")
       .replace(/<script[\s\S]*?<\/script>/gi, "")
       .replace(/<style[\s\S]*?<\/style>/gi, "")
       .replace(/<(?:br|\/p|\/div|\/h[1-6]|\/li|\/tr|\/dd|\/dt)[^>]*>/gi, "\n")
@@ -310,7 +317,8 @@ function htmlToStructuredText(html: string): { title: string; bodyText: string }
     .filter(Boolean)
     .join("\n");
 
-  return { title: rawTitle, bodyText: cleaned };
+  const exhibit = /美術館\s*展覧会$/.test(rawTitle) && html.match(/<b>([^<\n]{3,60}展)<\/b>/)?.[1];
+  return { title: exhibit || rawTitle.replace(/\s+ふじさんぽ$/, ""), bodyText: cleaned.split(/イベント情報\s*\/\s*ヒロロ/)[0] };
 }
 
 function inferCategory(text: string): EventCategory {
@@ -374,9 +382,61 @@ export function markMissingFromSource(
   return affected;
 }
 
-/**
- * 1つの公的イベントページ（HTML）から単発または複数回（シリーズ型）イベントを抽出してストアへ UPSERT する。
- */
+function detailListings(title: string, body: string, html: string, municipality: MunicipalityCode, ref: string): OfficialListing[] {
+  const active = body.split(/過去の開催回|これまでの開催|終了した回|終了したイベント|昨年度の内容/)[0];
+  const sessions = active.split(/(?=【第[0-9０-９]+回】)/g).filter(s => /^【第[0-9０-９]+回】/.test(s));
+  const numbered = active.normalize("NFKC").split("\n").filter(line => /^[・●\s]*第\d+回\s+(?:20\d\d|令和\d+)年\d+月\d+日/.test(line));
+  const dates = sessions.length ? undefined : numbered.length > 1
+    ? numbered.flatMap(line => parseOfficialDates(line, ref)) : detailTableDates(html, ref);
+  const review = numbered.length > 1 && /開催場所\s*・第/.test(active) ? "回ごとに会場を確認" :
+    /対\s*象[：:\s]+[^\n]*(?:歳以上|歳以下|移住者|限定)/.test(active) ? "参加対象を確認" : undefined;
+  const venue = (s: string) => s.match(/(?:^|\n)[●○■◆・【\s]*(?:会\s*場|場\s*所|ところ|集合場所)[】：:\s]+([^\n]+)/)?.[1]?.trim();
+  return (sessions.length ? sessions : [active]).map(text => {
+    const session = text.match(/^【(第[0-9０-９]+回)】/)?.[1]?.normalize("NFKC");
+    const theme = text.match(/(?:^|\n)[●■◆・\s]*テーマ[：:\s]+([^\n]+)/)?.[1]?.trim();
+    return {
+      title: cleanEventTitle(title) + (session ? "【" + session + "】" + (theme ? " " + theme.slice(0, 32) : "") : ""),
+      text, session, municipality, venue: venue(text) ?? venue(active), review, dates: dates ?? parseOfficialDates(text, ref),
+    };
+  });
+}
+
+function eventId(key: string) {
+  return "evt-off-" + crypto.createHash("sha256").update(key).digest("hex").slice(0, 12);
+}
+
+function listingTitleKey(s: string) {
+  return s.normalize("NFKC").toLowerCase().replace(/[\s「」『』’'・]/g, "");
+}
+
+// 県と各施設の表記ゆれは転載判定にのみ使い、同じ一覧の回次はIDに残す。
+function titleKey(s: string) {
+  return listingTitleKey(s)
+    .replace(/【(?:R\d+年|20\d\d年|\d+月)[^】]*】$/i, "")
+    .replace(/^(?:第\d+回|令和\d+年度)/, "").replace(/(?:を開催します|開催のお知らせ|開催について|プロムナード|×平川夜市)$/, "");
+}
+
+function displayTime(date: ParsedJapaneseDate) {
+  const start = date.startAt!;
+  const md = (iso: string) => Number(iso.slice(5, 7)) + "/" + Number(iso.slice(8, 10));
+  const range = date.datePrecision === "multi_day_range" && date.endAt;
+  const time = date.hasTime ? start.slice(11, 16) + "〜" + (date.endAt?.slice(11, 16) ?? "") : "時間は公式ページをご確認ください";
+  return range ? md(start) + "〜" + md(range) + "（会期） " + time : time;
+}
+
+function buildOccurrences(id: string, dates: ParsedJapaneseDate[]): EventRecord["occurrences"] {
+  return dates.map(d => ({
+    id: "occ-" + id + "-" + d.startAt!.slice(0, 16).replace(/\D/g, ""),
+    startAt: d.startAt!, endAt: d.endAt, isAllDay: !d.hasTime, datePrecision: d.datePrecision,
+  }));
+}
+
+function scheduleLabel(dates: ParsedJapaneseDate[]) {
+  if (dates.length === 1) return displayTime(dates[0]);
+  return dates.slice(0, 5).map(d =>
+    d.startAt!.slice(5, 10).replace("-", "/") + " " + displayTime(d)).join("、") + (dates.length > 5 ? " ほか" : "");
+}
+
 export async function crawlSingleOfficialPage(params: {
   url: string;
   store: RuntimeStoreData;
@@ -386,247 +446,146 @@ export async function crawlSingleOfficialPage(params: {
   defaultVenueId?: string;
   lookbackDays?: number;
   lookaheadDays?: number;
-  /** 指定時はリダイレクト後の最終URLもこのホスト群に含まれることを要求する */
   allowedHosts?: string[];
-  /** 巡回全体の締め切り（epoch ms） */
   deadlineAt?: number;
+  html?: string;
+  municipalities?: MunicipalityCode[];
 }): Promise<OfficialCrawlPageResult> {
-  const {
-    url,
-    store,
-    defaultMunicipalityCode = "hirosaki",
-    organizerLabel,
-    attributionText,
-    defaultVenueId,
-    lookbackDays = 2,
-    lookaheadDays = 90,
-  } = params;
-
-  const muniDefault = MUNICIPALITY_MAP[defaultMunicipalityCode];
-  const effectiveOrgLabel = organizerLabel ?? `${muniDefault.name}公式（実巡回取得）`;
-  const effectiveAttribution = attributionText ?? `出典：${muniDefault.name}公式サイト`;
-
-  const { html } = await fetchHtml(url, { deadlineAt: params.deadlineAt, allowedHosts: params.allowedHosts });
+  const { url, store, defaultMunicipalityCode = "hirosaki", lookbackDays = 2, lookaheadDays = 90 } = params;
+  const schedule = scheduleForUrl(url);
+  const html = params.html ?? (await fetchHtml(url, params)).html;
   const contentHash = crypto.createHash("sha256").update(html).digest("hex").slice(0, 16);
   const { title, bodyText } = htmlToStructuredText(html);
-
-  if (ADMIN_NOISE_EXCLUDE.test(title)) {
-    return {
-      municipalityCode: defaultMunicipalityCode,
-      url,
-      pageTitle: title,
-      contentHash,
-      extractedCount: 0,
-      upsertedIds: [],
-      skippedReason: "行政事務・審議会・注意喚起ページのため自動除外",
-    };
+  const result: OfficialCrawlPageResult = {
+    municipalityCode: defaultMunicipalityCode, url, pageTitle: title, contentHash, extractedCount: 0, upsertedIds: [],
+  };
+  if (!schedule && /(?:平成|昭和)\d+年度?/.test(bodyText.normalize("NFKC")) && /※終了しました/.test(bodyText)) {
+    return { ...result, skippedReason: "過年度の終了済み案内" };
+  }
+  if (ADMIN_NOISE_EXCLUDE.test(title) || /^(?:イベント|イベント情報|イベント・祭り|イベント・行事|お知らせ|イベントカレンダー)$/.test(title) && !schedule || /今季の更新は終了しました|結氷状況/.test(title + bodyText.slice(0, 160))) {
+    return { ...result, skippedReason: "行政事務・状況報告等のため除外" };
   }
 
-  const pastSectionIdx = bodyText.search(/過去の開催回|これまでの開催|終了した回|終了したイベント/);
-  const activeBody = pastSectionIdx > 40 ? bodyText.slice(0, pastSectionIdx) : bodyText;
+  const ref = new Date().toISOString();
+  const today = getJstKeyFromIso(ref);
+  const from = addDaysToKey(today, -lookbackDays);
+  const to = addDaysToKey(today, lookaheadDays);
+  const useSchedule = schedule && (schedule.parserKey !== "bunka" || /催し物案内/.test(title));
+  const items = useSchedule ? parseSchedule(schedule.parserKey, url, html, ref)
+    : detailListings(title, bodyText, html, defaultMunicipalityCode, ref);
+  const seen = new Set<string>();
+  let parsedCount = 0;
+  for (const item of items) {
+    if (!item.title || ADMIN_NOISE_EXCLUDE.test(item.title) || /関係者のみ|一般非公開|関係者限定/.test(item.text)) continue;
+    if (params.municipalities && !params.municipalities.includes(item.municipality)) continue;
+    const allDates = item.dates.filter(d => d.startAt && Number.isFinite(Date.parse(d.startAt)) &&
+      (!d.endAt || Date.parse(d.endAt) >= Date.parse(d.startAt)));
+    if (!allDates.length) continue;
+    parsedCount++;
+    const dates = [...new Map(allDates.map(d => [d.startAt!, d])).values()]
+      .filter(d => d.startAt!.slice(0, 10) <= to && (d.endAt ?? d.startAt!).slice(0, 10) >= from)
+      .sort((a, b) => a.startAt!.localeCompare(b.startAt!));
+    if (!dates.length) continue;
 
-  // シリーズ型ページ（【第9回】...【第10回】...）をセッションごとに分割
-  const sessionSplitRegex = /(?=【第[0-9０-９]+回】)/g;
-  const rawBlocks = activeBody
-    .split(sessionSplitRegex)
-    .map((b) => b.trim())
-    .filter(Boolean);
-
-  const sessionBlocks = rawBlocks.filter((b) => /^【第[0-9０-９]+回】/.test(b));
-  const candidateBlocks =
-    sessionBlocks.length > 0
-      ? sessionBlocks.map((block) => ({
-          sessionLabel: block.match(/^【(第[0-9０-９]+回)】/)?.[1]?.normalize("NFKC") ?? null,
-          text: block,
-          contextText: activeBody,
-        }))
-      : [{ sessionLabel: null, text: activeBody, contextText: activeBody }];
-
-  const nowMs = Date.now();
-  const minMs = nowMs - lookbackDays * 24 * 60 * 60 * 1000;
-  const maxMs = nowMs + lookaheadDays * 24 * 60 * 60 * 1000;
-  const referenceIso = new Date().toISOString();
-
-  const baseTitle = cleanEventTitle(title || `${muniDefault.name}公式イベント`);
-  const isFree = detectIsFree(activeBody);
-  const priceText = isFree
-    ? "参加無料"
-    : activeBody.match(/\d{1,3}(?:,\d{3})*円[^\n。]*/)?.[0] ?? null;
-
-  const upsertedIds: string[] = [];
-
-  for (const block of candidateBlocks) {
-    const parsedDate = parseJapaneseDateAndTime(block.text, referenceIso);
-    if (!parsedDate.startAt) continue;
-
-    // 期間判定は「終了日」基準：開始が過去でも会期中の複数日イベント（企画展・ライトアップ等）は残す
-    const startMs = new Date(parsedDate.startAt).getTime();
-    const endMs = parsedDate.endAt ? new Date(parsedDate.endAt).getTime() : startMs;
-    if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < minMs || startMs > maxMs) {
-      continue;
-    }
-
-    const themeLine = block.text.match(/(?:^|\n)(?:[●■◆・]\s*)?テーマ[：:\s]+([^\n]+)/)?.[1]?.trim() ?? null;
-    const speakerLine = block.text.match(/(?:^|\n)(?:[●■◆・]\s*)?講\s*師[：:\s]+([^\n]+)/)?.[1]?.trim() ?? null;
-    const venueLine =
-      block.text.match(/(?:^|\n)(?:[●■◆・]\s*)?(?:会\s*場|場\s*所|ところ|集合場所)[：:\s]+([^\n]+)/)?.[1]?.trim() ??
-      block.contextText.match(/(?:^|\n)(?:[●■◆・]\s*)?(?:会\s*場|場\s*所|ところ|集合場所)[：:\s]+([^\n]+)/)?.[1]?.trim() ??
-      null;
-    const addressLine =
-      block.text.match(/(?:青森県)?(?:弘前市|黒石市|平川市|つがる市|大鰐町|藤崎町|板柳町|鶴田町|西目屋村)[^\n）)]+/)?.[0]?.trim() ??
-      null;
-
+    // 一覧の他イベント、連絡先や主催者住所を会場として採用しない。
     const loc = await resolveEventLocation({
-      rawText: `${venueLine ?? ""} ${addressLine ?? ""} ${block.text.slice(0, 600)}`,
-      rawVenueName: venueLine,
-      rawAddress: addressLine,
-      hintedMunicipality: defaultMunicipalityCode,
-      venues: store.venues,
-      defaultVenueId: defaultVenueId ?? null,
+      rawText: item.venue || item.text.slice(0, 600), rawVenueName: item.venue,
+      hintedMunicipality: item.municipality, venues: store.venues.filter(v => v.municipalityCode === item.municipality),
+      defaultVenueId: item.venue ? undefined : params.defaultVenueId,
       enableExternalGeocoding: false,
     });
-
     if (loc.status === "out_of_area") continue;
-
-    const muniCode = loc.municipalityCode ?? defaultMunicipalityCode;
+    const muniCode = schedule ? item.municipality : loc.municipalityCode ?? item.municipality;
     const muni = MUNICIPALITY_MAP[muniCode];
-    const eventTitle = block.sessionLabel
-      ? `${baseTitle}【${block.sessionLabel}】${themeLine ? ` ${themeLine.slice(0, 32)}` : ""}`
-      : baseTitle;
-
-    const summaryParts = [
-      themeLine ? `テーマ：${themeLine}` : null,
-      speakerLine ? `講師：${speakerLine}` : null,
-      !themeLine
-        ? block.text
-            .replace(/\s+/g, " ")
-            .replace(/^ここから本文です。\s*/, "")
-            .slice(0, 140)
-        : null,
-    ].filter(Boolean);
-
-    const summary = summaryParts.join(" ／ ").slice(0, 180) || baseTitle;
-    const dateKey = parsedDate.startAt.slice(0, 10);
-    const stableId = `evt-off-${crypto
-      .createHash("sha256")
-      .update(`${url}#${dateKey}`)
-      .digest("hex")
-      .slice(0, 12)}`;
-
-    const startHm = parsedDate.startAt.slice(11, 16);
-    const endHm = parsedDate.endAt ? parsedDate.endAt.slice(11, 16) : null;
-    const toMonthDay = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
-    const scheduleNote =
-      parsedDate.datePrecision === "multi_day_range" && parsedDate.endAt
-        ? `${toMonthDay(parsedDate.startAt)}〜${toMonthDay(parsedDate.endAt)}（会期中）${
-            parsedDate.hasTime ? ` ${startHm}〜${endHm ?? ""}` : "・開催時間は公式ページをご確認ください"
-          }`
-        : parsedDate.datePrecision === "exact_time"
-          ? endHm
-            ? `${startHm}〜${endHm}`
-            : `${startHm}〜`
-          : "開催時間は公式ページをご確認ください";
-
-    const record: EventRecord = {
-      id: stableId,
-      organizerId: null,
-      organizerName: effectiveOrgLabel,
-      sourceTrustTier: "official",
-      visibilityScope: "open_public",
-      title: eventTitle.slice(0, 90),
-      summary,
-      category: inferCategory(`${title} ${block.text}`),
-      tags: [
-        ...(isFree ? ["無料"] : []),
-        ...(block.sessionLabel ? [block.sessionLabel] : []),
-        "自治体実巡回",
-      ],
-      isFree,
-      priceText,
-      municipalityCode: muniCode,
-      venueId: loc.venueId,
-      venueName: loc.venueName ?? venueLine ?? `${muni.name}内会場`,
-      rawLocationText: venueLine,
-      resolvedAddress: loc.address ?? addressLine ?? `青森県${muni.name}`,
-      resolvedLat: loc.latitude ?? muni.centerLat,
-      resolvedLng: loc.longitude ?? muni.centerLng,
-      // 会場不明時は市町村中心座標を仮置きするため "unresolved" のまま保持（UIで「おおよその位置」と表示）
-      locationSource: loc.locationSource,
-      scheduleNote,
-      firstStartAt: parsedDate.startAt,
-      lastEndAt: parsedDate.endAt,
-      occurrences: [
-        {
-          id: `occ-${stableId}`,
-          startAt: parsedDate.startAt,
-          endAt: parsedDate.endAt,
-          isAllDay: parsedDate.datePrecision === "date_only",
-          datePrecision: parsedDate.datePrecision,
-        },
-      ],
-      primarySourceUrl: url,
-      attributionText: effectiveAttribution,
-      sources: [
-        {
-          sourceType: "official_web",
-          sourceRole: "official_primary",
-          label: `${title.slice(0, 40) || muni.name}（${muni.name}公式）`,
-          url,
-          publishedAt: new Date().toISOString(),
-        },
-      ],
-      eventStatus: detectEventStatus(`${title}\n${block.text}`),
-      extractionConfidence: loc.venueId ? 0.94 : 0.84,
-      reviewReasons: [],
-      possibleDuplicateOf: null,
-      publishStatus: "published",
-      createdAt: new Date().toISOString(),
-      lastSeenAt: new Date().toISOString(),
-      missedCrawlCount: 0,
-      autoHiddenReason: null,
-    };
-
-    const existingIdx = store.events.findIndex((e) => e.id === stableId);
-    if (existingIdx >= 0) {
-      // 再巡回では公式ページ由来の「内容」だけを更新し、管理者のモデレーション判断
-      // （アーカイブ・限定除外・要確認・重複判定）と初回登録日時は保持する。
-      // 以前はレコードを丸ごと置換して publishStatus を published に戻していたため、
-      // 管理者が非公開にしたイベントが次回巡回（6時間後）で復活していた。
-      // ただし「公式ページから消えた」ことでシステムが自動非公開にしたものは、再掲載を確認したら公開へ戻す。
-      const existing = store.events[existingIdx];
-      const restoreFromAutoHide = existing.autoHiddenReason === "source_missing";
-      store.events[existingIdx] = {
-        ...record,
-        publishStatus: restoreFromAutoHide ? "published" : existing.publishStatus,
-        visibilityScope: existing.visibilityScope,
-        reviewReasons: restoreFromAutoHide
-          ? existing.reviewReasons.filter((r) => r !== SOURCE_MISSING_REASON)
-          : existing.reviewReasons,
-        possibleDuplicateOf: existing.possibleDuplicateOf,
-        createdAt: existing.createdAt,
-      };
-    } else {
-      store.events.unshift(record);
+    const start = dates[0].startAt!;
+    const last = dates.at(-1)!;
+    const day = start.slice(0, 10);
+    const name = item.title.slice(0, 90);
+    const label = schedule?.name ?? params.organizerLabel ?? muni.name + "公式";
+    const legacyId = eventId(url + "#" + allDates[0].startAt!.slice(0, 10));
+    // 一覧は項目単位、シリーズは回次単位。既存の同じ回のIDは移行せず維持する。
+    const legacy = store.events.find(ev => ev.id === legacyId);
+    const legacyMatches = legacy && (item.session ? legacy.title.includes("【" + item.session + "】") : !schedule);
+    // 市民会館の当月はクエリなし、翌月以降は年月クエリ付きで同じ催しを掲載する。
+    const identityUrl = schedule?.parserKey === "kaikan" ? schedule.sourceUrl : url;
+    const identity = schedule
+      ? [identityUrl, listingTitleKey(item.title), item.venue, allDates[0].startAt!.slice(0, 10)].join("#")
+      : item.session ? url + "#" + item.session : null;
+    const id = identity && !legacyMatches ? eventId(identity) : legacyId;
+    const existingIdx = store.events.findIndex(ev => ev.id === id);
+    const old = store.events[existingIdx];
+    const source = { sourceType: "official_web" as const, sourceRole: "official_primary" as const,
+      label, url, publishedAt: old?.sources.find(s => s.url === url)?.publishedAt ?? ref };
+    const sources = [source, ...(old?.sources ?? []).filter(s => s.url !== url)];
+    if (item.detailUrl && !sources.some(s => s.url === item.detailUrl)) {
+      sources.push({ ...source, label: name + "（詳細）", url: item.detailUrl });
     }
-    upsertedIds.push(stableId);
+    if (!old) {
+      // 同じ日・自治体で詳細リンクまたは企画名が一致する転載だけを統合。
+      const duplicate = store.events.find(ev => isCrawlerManagedEvent(ev) && ev.primarySourceUrl !== url &&
+        ev.municipalityCode === muniCode && ev.firstStartAt.slice(0, 10) === day &&
+        (ev.primarySourceUrl === item.detailUrl || ev.sources.some(s => s.url === url && s.label.endsWith("（詳細）")) ||
+          (titleKey(ev.title) === titleKey(name) && (!ev.venueId || !loc.venueId || ev.venueId === loc.venueId))));
+      if (duplicate) {
+        for (const s of sources) if (!duplicate.sources.some(saved => saved.url === s.url)) duplicate.sources.push(s);
+        if (dates[0].hasTime && duplicate.occurrences.every(o => o.isAllDay)) {
+          duplicate.occurrences = buildOccurrences(duplicate.id, dates);
+          duplicate.firstStartAt = start;
+          duplicate.lastEndAt = last.endAt ?? (dates.length > 1 ? last.startAt : null);
+          duplicate.scheduleNote = scheduleLabel(dates);
+        }
+        seen.add(duplicate.id);
+        continue;
+      }
+    }
+
+    const free = detectIsFree(item.text);
+    const price = item.text.normalize("NFKC").match(/(?:入場料|料金|一般|参加費|前売)[ :]*[\d,]+円/)?.[0];
+    const restore = old?.autoHiddenReason === "source_missing";
+    const note = scheduleLabel(dates);
+    const detected = detectEventStatus(name + "\n" + item.text);
+    const review = item.review ?? (detected !== "scheduled" ? "中止・延期告知の対象を確認" : undefined);
+    const record: EventRecord = {
+      id, organizerId: null, organizerName: item.organizer || label, sourceTrustTier: "official",
+      visibilityScope: old?.visibilityScope ?? "open_public", title: name,
+      summary: item.text.replace(/\s+/g, " ").replace(/^ここから本文です。\s*/, "").trim().slice(0, 180) || name,
+      category: inferCategory(name + " " + item.text),
+      tags: [...(free ? ["無料"] : []), ...(item.session ? [item.session] : []), "自治体実巡回"],
+      isFree: free ? true : price ? false : null, priceText: free ? "参加無料" : price ?? null,
+      municipalityCode: muniCode, venueId: loc.venueId, venueName: loc.venueName ?? item.venue ?? muni.name + "内会場",
+      rawLocationText: item.venue ?? null, resolvedAddress: loc.address ?? "青森県" + muni.name,
+      resolvedLat: loc.latitude ?? muni.centerLat, resolvedLng: loc.longitude ?? muni.centerLng,
+      locationSource: loc.locationSource, scheduleNote: note, firstStartAt: start,
+      lastEndAt: last.endAt ?? (dates.length > 1 ? last.startAt : null),
+      occurrences: buildOccurrences(id, dates),
+      primarySourceUrl: url, attributionText: schedule ? "出典：" + label : params.attributionText ?? "出典：" + muni.name + "公式サイト",
+      sources, eventStatus: detected === "scheduled" ? old?.eventStatus ?? detected : detected,
+      extractionConfidence: loc.venueId ? 0.94 : 0.84,
+      reviewReasons: old && !restore ? old.reviewReasons : [...(old?.reviewReasons ?? []).filter(r => r !== SOURCE_MISSING_REASON), ...(review ? [review] : [])],
+      possibleDuplicateOf: old?.possibleDuplicateOf ?? null,
+      publishStatus: old && !restore ? old.publishStatus : review ? "needs_review" : "published",
+      createdAt: old?.createdAt ?? ref, lastSeenAt: ref, missedCrawlCount: 0, autoHiddenReason: null,
+    };
+    if (old && schedule?.parserKey === "chunan" && old.sources.length > 1 &&
+      old.occurrences.some(o => !o.isAllDay) && dates.every(d => !d.hasTime) &&
+      old.firstStartAt.slice(0, 10) === day && old.lastEndAt?.slice(0, 10) === record.lastEndAt?.slice(0, 10)) {
+      record.occurrences = old.occurrences;
+      record.firstStartAt = old.firstStartAt;
+      record.lastEndAt = old.lastEndAt;
+      record.scheduleNote = old.scheduleNote;
+    }
+    if (old) store.events[existingIdx] = record;
+    else store.events.unshift(record);
+    seen.add(id);
   }
-
-  // ページは取得できたのに、以前このURLから登録した今後の日程が見つからない
-  // （掲載取り下げ・日付変更・延期で別日程に変わった等）→ 1回目は要確認、2回連続でアーカイブ
-  markMissingFromSource(store, url, new Set(upsertedIds), "missing");
-
-  return {
-    municipalityCode: defaultMunicipalityCode,
-    url,
-    pageTitle: title,
-    contentHash,
-    extractedCount: upsertedIds.length,
-    upsertedIds,
-    skippedReason:
-      upsertedIds.length === 0
-        ? `対象期間（過去${lookbackDays}日〜先${lookaheadDays}日）内の開催日なし`
-        : undefined,
-  };
+  // 未読・部分取得を取り下げ扱いにしない。月替わりする一覧には詳細ページの消失判定を適用しない。
+  if (!schedule && parsedCount > 0 && parsedCount === items.length && !bodyText.includes("�")) {
+    markMissingFromSource(store, url, seen, "missing");
+  }
+  result.upsertedIds = [...seen];
+  result.extractedCount = seen.size;
+  if (!seen.size) result.skippedReason = parsedCount ? "対象期間外" : "開催日を特定できませんでした";
+  return result;
 }
 
 /** 前回までに巡回で登録した今後の日程のうち、今回インデックスから辿れなかったページを再訪する上限 */
@@ -653,7 +612,7 @@ function pickKnownPagesToRevisit(
     } catch {
       continue;
     }
-    if (!config.allowedHosts.includes(host) || alreadyQueued.has(ev.primarySourceUrl)) continue;
+    if (!config.allowedHosts.includes(host) || alreadyQueued.has(ev.primarySourceUrl) || scheduleForUrl(ev.primarySourceUrl)) continue;
     const seenMs = ev.lastSeenAt ? new Date(ev.lastSeenAt).getTime() : 0;
     const prev = lastSeenByUrl.get(ev.primarySourceUrl);
     lastSeenByUrl.set(ev.primarySourceUrl, prev === undefined ? seenMs : Math.min(prev, seenMs));
@@ -669,6 +628,7 @@ export async function crawlMunicipalityOfficial(params: {
   config: MunicipalCrawlConfig;
   store: RuntimeStoreData;
   maxPagesOverride?: number;
+  municipalities?: MunicipalityCode[];
   /** 巡回全体の締め切り（epoch ms）。超えたら新規リクエストを開始せず打ち切る */
   deadlineAt?: number;
 }): Promise<{
@@ -681,59 +641,67 @@ export async function crawlMunicipalityOfficial(params: {
   const { config, store, deadlineAt } = params;
   const maxPages = params.maxPagesOverride ?? config.maxPages;
 
+  // 自治体の上限を入口ごとにラウンドロビンで配分する。
+  const queues: string[][] = [];
   const discovered = new Map<string, string>();
+  const cached = new Map<string, string>();
   let errors = 0;
   let timedOut = false;
-
   for (const indexUrl of config.indexUrls) {
     if (!hasCrawlBudget(deadlineAt)) {
       timedOut = true;
       break;
     }
     try {
-      const { html } = await fetchHtml(indexUrl, { deadlineAt });
-      // href はダブル／シングルクォート・クォートなしのいずれにも対応
+      const { html, finalUrl } = await fetchHtml(indexUrl, { deadlineAt, allowedHosts: config.allowedHosts });
+      const links: string[] = [];
+      queues.push(links);
+      cached.set(indexUrl, html);
+      if (config.scheduleKey) {
+        const key = config.scheduleKey;
+        if (key !== "tenjikan" && key !== "bunka") links.push(indexUrl);
+        links.push(...scheduleLinks(key, finalUrl, html, getJstKeyFromIso(new Date().toISOString())));
+        if (!links.length) errors++;
+        continue;
+      }
+      const tourism = indexUrl.includes("cat_index.html?sbt=CAT002");
       const linkRegex = /<a\s+[^>]*?href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi;
-      let match: RegExpExecArray | null;
-      while ((match = linkRegex.exec(html)) !== null) {
+      const visibleHtml = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+      for (const match of visibleHtml.matchAll(linkRegex)) {
         let href = decodeHtmlEntities((match[1] ?? match[2] ?? match[3] ?? "").trim());
-        if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) {
-          continue;
-        }
-        // 板柳町など CMS の javascript:JumpToDetails('4587') 形式を実URLへ変換
-        const itayanagiJump = href.match(/^javascript:JumpToDetails\(['"]?(\d+)['"]?\)/i);
-        if (itayanagiJump && indexUrl.includes("town.itayanagi.aomori.jp")) {
-          href = `/info/info-details.php?id=${itayanagiJump[1]}`;
-        } else if (href.toLowerCase().startsWith("javascript:")) {
-          continue;
-        }
-        if (/\.(pdf|jpg|jpeg|png|gif|webp|zip|xlsx?|docx?)$/i.test(href)) continue;
-
-        // ヒロロはショップ販促記事（snews/hnews）を除外しイベント詳細のみ巡回
-        if (indexUrl.includes("hiroro.co.jp") && !/event_details\.html\?id=/i.test(href)) {
-          continue;
-        }
-
-        const linkText = decodeHtmlEntities(match[4].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
-        if (!linkText || linkText.length < 4) continue;
-        if (ADMIN_NOISE_EXCLUDE.test(linkText)) continue;
-
-        const looksLikeEventLink =
-          EVENT_TITLE_INCLUDE.test(linkText) ||
-          /\/event\/[^/]+|event_details\.html\?id=|event[_-]|info-details\.php\?id=|\/archives\/\d+|\d{4,}\.html/i.test(href);
-        if (!looksLikeEventLink) continue;
-
-        try {
-          const absUrl = new URL(href, indexUrl).toString();
-          const parsedUrl = new URL(absUrl);
-          if (!config.allowedHosts.includes(parsedUrl.hostname)) continue;
-          if (config.indexUrls.includes(absUrl)) continue;
-          if (!discovered.has(absUrl)) {
-            discovered.set(absUrl, linkText);
-          }
-        } catch {
-          // skip invalid URL
-        }
+        if (!href || /^(?:#|mailto:|tel:)/i.test(href)) continue;
+        const jump = href.match(/^javascript:JumpToDetails\(['"]?(\d+)['"]?\)/i);
+        if (jump && indexUrl.includes("town.itayanagi.aomori.jp")) href = "/info/info-details.php?id=" + jump[1];
+        if (!URL.canParse(href, finalUrl)) continue;
+        const parsed = new URL(href, finalUrl);
+        if (!/^https?:$/.test(parsed.protocol) || parsed.port || parsed.username || parsed.password ||
+          !config.allowedHosts.includes(parsed.hostname)) continue;
+        if (/\.(pdf|jpg|jpeg|png|gif|webp|zip|xlsx?|docx?)$/i.test(parsed.pathname) ||
+          /\/category\/(?:spots|experience)\//.test(parsed.pathname)) continue;
+        if (indexUrl.includes("hiroro.co.jp") && !/event_details\.html\?id=/i.test(href)) continue;
+        const fallback = match[0].match(/(?:title|alt)\s*=\s*["']([^"']+)/i)?.[1];
+        const linkText = decodeHtmlEntities(match[4].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() || fallback || "");
+        if (linkText.length < 4 || /^(続きを見る|詳細はこちら|イベント情報一覧)$/.test(linkText) || ADMIN_NOISE_EXCLUDE.test(linkText)) continue;
+        if (tourism && (!/details\.html\?id=/.test(href) || !linkText.includes("期間"))) continue;
+        if (!tourism && !EVENT_TITLE_INCLUDE.test(linkText) && !/の行事$/.test(linkText) &&
+          !/\/event\/[^/]+|event_details\.html\?id=|event[_-]|info-details\.php\?id=|\/archives\/\d+|\d{4,}\.html/i.test(href)) continue;
+        if (parsed.hostname === "www.fujisaki-kanko.jp") parsed.pathname = parsed.pathname.replace(/\/{2,}/g, "/");
+        parsed.hash = "";
+        const absolute = parsed.href;
+        if (parsed.pathname === "/calendar.html" && parsed.hostname === "www.city.hirosaki.aomori.jp" ||
+          /\/cat_index\.html$/.test(parsed.pathname) || /\/kurashi\/event\/$/.test(parsed.pathname)) continue;
+        if (config.indexUrls.includes(absolute) || discovered.has(absolute) || scheduleForUrl(absolute)) continue;
+        discovered.set(absolute, linkText);
+        links.push(absolute);
+      }
+      // 掲載順は同じ優先度の中で保持。観光協会の期間順リストは並べ替えない。
+      if (!tourism) {
+        const priority = (url: string) => {
+          const title = discovered.get(url)!;
+          if (/参加者募集|\d{1,2}[月/]\d{1,2}.{0,9}開催/.test(title)) return 2;
+          return EVENT_TITLE_INCLUDE.test(title) && !/^イベント(?:情報)?$/.test(title) ? 1 : 0;
+        };
+        links.sort((a, b) => priority(b) - priority(a));
       }
     } catch (err) {
       if (err instanceof CrawlDeadlineError) {
@@ -744,13 +712,19 @@ export async function crawlMunicipalityOfficial(params: {
     }
   }
 
-  const urls = Array.from(discovered.keys()).slice(0, maxPages);
-  if (urls.length === 0 && config.allowDirectIndexExtraction && config.indexUrls[0]) {
+  // 入口を1件ずつ交互に選び、残った枠は候補が多い入口に戻す。
+  const urls: string[] = [];
+  for (let i = 0; urls.length < maxPages && queues.some(q => i < q.length); i++) {
+    for (const q of queues) {
+      if (q[i] && urls.length < maxPages) urls.push(q[i]);
+    }
+  }
+  if (!urls.length && config.allowDirectIndexExtraction && cached.has(config.indexUrls[0])) {
     urls.push(config.indexUrls[0]);
   }
-  // インデックスから辿れなくなった既知ページも再訪し、取り下げ（404・日程消失）を検知する
-  const revisitUrls = pickKnownPagesToRevisit(store, config, new Set(urls));
+  const revisitUrls = config.scheduleKey ? [] : pickKnownPagesToRevisit(store, config, new Set(urls));
   const queue = [...urls, ...revisitUrls];
+
 
   const results: OfficialCrawlPageResult[] = [];
   let eventsUpserted = 0;
@@ -763,6 +737,8 @@ export async function crawlMunicipalityOfficial(params: {
     try {
       const pageRes = await crawlSingleOfficialPage({
         url: pageUrl,
+        html: cached.get(pageUrl),
+        municipalities: params.municipalities,
         store,
         defaultMunicipalityCode: config.municipalityCode,
         organizerLabel: config.organizerLabel,
@@ -801,7 +777,7 @@ export async function crawlMunicipalityOfficial(params: {
   }
 
   const srcRecord = store.officialSources.find((s) => s.id === config.sourceId);
-  if (srcRecord && results.length > 0) {
+  if (srcRecord && (results.length > 0 || errors > 0 || (!timedOut && cached.size))) {
     srcRecord.lastFetchedAt = new Date().toISOString();
     srcRecord.consecutiveErrors = errors > 0 && eventsUpserted === 0 ? srcRecord.consecutiveErrors + 1 : 0;
   }
@@ -849,60 +825,64 @@ export async function crawlWideAreaOfficial(params: {
   };
   const targets = (
     municipalities && municipalities.length > 0
-      ? MUNICIPAL_CRAWL_CONFIGS.filter((c) => municipalities.includes(c.municipalityCode))
+      ? MUNICIPAL_CRAWL_CONFIGS.filter(c => c.scheduleKey === "chunan"
+          ? municipalities.some(m => ["hirosaki", "hirakawa", "kuroishi", "owani", "fujisaki", "nishimeya"].includes(m))
+          : municipalities.includes(c.municipalityCode))
       : MUNICIPAL_CRAWL_CONFIGS
   )
-    .slice()
+    .filter(c => store.officialSources.find(s => s.id === c.sourceId)?.isActive !== false)
     .sort((a, b) => lastFetchedMs(a) - lastFetchedMs(b));
 
   const perMunicipality: OfficialCrawlSummary["perMunicipality"] = {};
   const allResults: OfficialCrawlPageResult[] = [];
-  const crawled: MunicipalityCode[] = [];
-  const skipped: MunicipalityCode[] = [];
   let totalPages = 0;
-  let totalUpserted = 0;
   let timedOut = false;
 
-  // 3自治体ずつ並列実行（各サイトドメインが異なるため相手サーバーへの負荷は1並列のまま）
-  const chunkSize = 3;
-  for (let i = 0; i < targets.length; i += chunkSize) {
-    const chunk = targets.slice(i, i + chunkSize);
-    if (!hasCrawlBudget(deadlineAt)) {
-      timedOut = true;
-      skipped.push(...targets.slice(i).map((t) => t.municipalityCode));
-      break;
-    }
-    const chunkOutputs = await Promise.all(
-      chunk.map((config) =>
-        crawlMunicipalityOfficial({
-          config,
-          store,
-          maxPagesOverride: maxPagesPerMunicipality,
-          deadlineAt,
-        }).then((out) => ({ config, out }))
-      )
-    );
-    for (const { config, out } of chunkOutputs) {
-      perMunicipality[config.municipalityCode] = {
-        pagesVisited: out.pagesVisited,
-        eventsUpserted: out.eventsUpserted,
-        errors: out.errors,
-      };
-      if (out.pagesVisited > 0) crawled.push(config.municipalityCode);
-      else skipped.push(config.municipalityCode);
+  // 施設と自治体が同じホストを使うときも1ホスト1並列。空き次第次の情報源を取得する。
+  const busy = new Set<string>();
+  const uniqueIds = new Set<string>();
+  const crawled = new Set<MunicipalityCode>();
+  const skipped = new Set<MunicipalityCode>();
+  async function worker() {
+    while (targets.length && hasCrawlBudget(deadlineAt)) {
+      const i = targets.findIndex(c => c.allowedHosts.every(host => !busy.has(host)));
+      if (i < 0) return;
+      const config = targets.splice(i, 1)[0];
+      config.allowedHosts.forEach(host => busy.add(host));
+      const out = await crawlMunicipalityOfficial({
+        config, store, maxPagesOverride: maxPagesPerMunicipality, deadlineAt, municipalities,
+      });
+      config.allowedHosts.forEach(host => busy.delete(host));
+      const code = config.scheduleKey === "chunan" ? municipalities?.[0] ?? "hirosaki" : config.municipalityCode;
+      const stats = perMunicipality[code] ??= { pagesVisited: 0, eventsUpserted: 0, errors: 0 };
+      stats.pagesVisited += out.pagesVisited;
+      stats.errors += out.errors;
+      // 県の掲載分は開催地ごとに数える。複数の出典に現れた企画は1回だけ計上。
+      for (const page of out.results) {
+        for (const id of page.upsertedIds) {
+          if (uniqueIds.has(id)) continue;
+          uniqueIds.add(id);
+          const area = store.events.find(ev => ev.id === id)?.municipalityCode ?? code;
+          (perMunicipality[area] ??= { pagesVisited: 0, eventsUpserted: 0, errors: 0 }).eventsUpserted++;
+        }
+      }
+      if (out.pagesVisited > 0) crawled.add(code);
+      else skipped.add(code);
       if (out.timedOut) timedOut = true;
       totalPages += out.pagesVisited;
-      totalUpserted += out.eventsUpserted;
       allResults.push(...out.results);
     }
   }
+  await Promise.all([worker(), worker(), worker()]);
+  if (targets.length) timedOut = true;
+  targets.forEach(c => skipped.add(c.municipalityCode));
 
   return {
-    municipalitiesCrawled: crawled,
-    municipalitiesSkipped: skipped,
+    municipalitiesCrawled: [...crawled],
+    municipalitiesSkipped: [...skipped].filter(c => !crawled.has(c)),
     timedOut,
     pagesVisited: totalPages,
-    eventsUpserted: totalUpserted,
+    eventsUpserted: uniqueIds.size,
     perMunicipality,
     results: allResults,
   };

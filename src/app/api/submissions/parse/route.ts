@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDataStore } from "@/lib/data";
 import { extractEventsFromText } from "@/lib/pipeline/extractor";
 import { resolveEventLocation } from "@/lib/pipeline/location";
+import { enforceSubmissionLimit } from "@/lib/submission-limit";
 
 const parseSchema = z.object({
   rawText: z.string().min(5).max(4000),
@@ -13,6 +14,8 @@ const parseSchema = z.object({
  * タイトル・日時・市町村・会場・料金を自動抽出しフォームへ下書き反映するエンドポイント
  */
 export async function POST(req: NextRequest) {
+  const limited = await enforceSubmissionLimit(req, "parse", 20);
+  if (limited) return limited;
   try {
     const body = await req.json();
     const parsed = parseSchema.parse(body);

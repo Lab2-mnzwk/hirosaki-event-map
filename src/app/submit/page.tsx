@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarPlus, CheckCircle2, ArrowRight, Sparkles, ShieldCheck, AlertTriangle } from "lucide-react";
 import { CATEGORY_LABELS, MUNICIPALITIES } from "@/data/municipalities";
@@ -36,6 +36,10 @@ export default function SubmitEventPage() {
   const [error, setError] = useState<string | null>(null);
   const [createdTitle, setCreatedTitle] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (createdTitle || error) document.getElementById("post-notice")?.focus();
+  }, [createdTitle, error]);
+
   const muniVenues = SEED_VENUES.filter((v) => v.municipalityCode === municipalityCode);
 
   const handleAutoFill = async () => {
@@ -59,7 +63,7 @@ export default function SubmitEventPage() {
         if (d.category) setCategory(d.category);
         if (d.date) setDate(d.date);
         if (d.startTime) setStartTime(d.startTime);
-        if (d.endTime) setEndTime(d.endTime);
+        setEndTime(d.endTime ?? "");
         if (d.municipalityCode) setMunicipalityCode(d.municipalityCode);
         setVenueId(d.venueId ?? "");
         setCustomVenueName(d.customVenueName ?? "");
@@ -71,6 +75,8 @@ export default function SubmitEventPage() {
         }
         setParseNotice("告知文から下のフォームへ自動入力しました。内容を確認・修正のうえ送信してください。");
       }
+    } catch {
+      setParseWarnings(["告知文を読み込めませんでした。入力内容はそのまま手動で編集できます。"]);
     } finally {
       setParsing(false);
     }
@@ -116,6 +122,10 @@ export default function SubmitEventPage() {
         setCreatedTitle(json.event?.title ?? title);
         setTitle("");
         setSummary("");
+        setPasteText("");
+        setParseNotice(null);
+        setParseWarnings([]);
+        setIsPublicEventConfirmed(false);
         setCustomVenueName("");
         setSourceUrl("");
       }
@@ -127,42 +137,46 @@ export default function SubmitEventPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto w-full px-4 py-8 space-y-6">
+    <div className="public-entry max-w-3xl mx-auto w-full px-4 py-5 sm:py-8 space-y-5">
       <div className="space-y-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-900">
           <CalendarPlus className="w-3.5 h-3.5" />
-          個人アカウント・年齢制限アカウント・単発開催向け
+          主催者登録なしで申請できます
         </span>
-        <h1 className="text-2xl font-bold text-[#162a42]">単発イベント手動投稿フォーム</h1>
+        <h1 className="text-2xl font-bold text-[#162a42]">イベントを投稿する</h1>
         <p className="text-sm text-slate-600 leading-relaxed">
-          Instagram 個人アカウント運用の方、酒蔵・バーなど年齢制限アカウントの方、またはWebサイトや紙チラシ中心の単発イベントを直接申請できます。
+          1件ずつ掲載を申請できます。チラシやSNSの告知文があれば、下に貼り付けて日時や会場を入力できます。
         </p>
+        <Link href="/register" className="inline-flex items-center min-h-11 gap-2 text-sm font-bold underline underline-offset-4">
+          繰り返し告知する方はInstagramで掲載 <ArrowRight size={16} />
+        </Link>
         <div className="flex items-center gap-2 text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
           <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
           <span>
-            <strong>悪用・いたずら防止のため承認制です：</strong>送信された内容は自動で地図に公開されず、管理者が内容を確認・承認した後に公開されます。
+            一般公開のイベントが対象です。運営が確認し、承認後に地図に掲載します。
           </span>
         </div>
       </div>
 
       {/* 告知文コピペ自動入力ボックス */}
       <div className="bg-[#faf9f6] border border-slate-200 rounded-2xl p-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-bold text-[#162a42] flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-[#c84b31]" />
-            <span>かんたん入力：Instagramの告知文をそのまま貼り付けて自動入力</span>
+            <span>告知文を貼り付ける（任意）</span>
           </div>
           <button
             type="button"
             disabled={parsing || pasteText.trim().length < 5}
             onClick={handleAutoFill}
-            className="px-3 py-1.5 rounded-lg bg-[#c84b31] hover:bg-rose-800 text-white text-xs font-bold disabled:opacity-40 transition-colors"
+            className="px-3 min-h-11 rounded-lg bg-[#c84b31] hover:bg-rose-800 text-white text-xs font-bold disabled:opacity-40 transition-colors"
           >
             {parsing ? "読み取り中..." : "告知文から自動入力"}
           </button>
         </div>
         <textarea
           rows={3}
+          maxLength={4000} aria-label="告知文"
           value={pasteText}
           onChange={(e) => setPasteText(e.target.value)}
           placeholder="例：【冬のこみせクラフト市】12月24日 10:00〜15:30 会場：黒石市中町こみせ通り 松の湯交流館 入場無料..."
@@ -182,24 +196,24 @@ export default function SubmitEventPage() {
       </div>
 
       {createdTitle && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3 text-sm text-emerald-900">
+        <div tabIndex={-1} id="post-notice" role="status" className="scroll-mt-20 bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3 text-sm text-emerald-900">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <div className="font-bold">「{createdTitle}」をレビューキューへ登録しました！</div>
-            <Link href="/admin" className="inline-flex items-center gap-1 text-xs font-semibold underline">
-              管理画面のレビューキューで公開承認する <ArrowRight className="w-3.5 h-3.5" />
+            <div className="font-bold">「{createdTitle}」の掲載申請を受け付けました。承認後に地図に掲載されます。</div>
+            <Link href="/" className="inline-flex items-center gap-1 text-xs font-semibold underline">
+              地図へ戻る <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
       )}
 
       {error && (
-        <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 font-medium">
+        <div tabIndex={-1} id="post-notice" role="alert" className="scroll-mt-20 bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 font-medium">
           {error}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
         {/* スパムボット対策の非表示フィールド */}
         <input
           type="text"
@@ -216,7 +230,7 @@ export default function SubmitEventPage() {
             <input
               type="text"
               required
-              value={organizerName}
+              minLength={2} maxLength={80} value={organizerName}
               onChange={(e) => setOrganizerName(e.target.value)}
               placeholder="例：岩木山ふもと珈琲クラブ"
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
@@ -244,7 +258,7 @@ export default function SubmitEventPage() {
           <input
             type="text"
             required
-            value={title}
+            minLength={2} maxLength={100} value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="例：冬のあったかシードル＆焼き菓子マルシェ"
             className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
@@ -256,7 +270,7 @@ export default function SubmitEventPage() {
           <textarea
             required
             rows={3}
-            value={summary}
+            minLength={10} maxLength={400} value={summary}
             onChange={(e) => setSummary(e.target.value)}
             placeholder="内容・見どころ・対象者・持ち物などを簡潔にご記入ください。"
             className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"

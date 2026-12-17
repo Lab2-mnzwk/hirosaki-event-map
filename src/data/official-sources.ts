@@ -1,6 +1,34 @@
 import type { OfficialSource, Organizer } from "@/types/domain";
 
+// 月替わりの詳細URLはここに固定せず、各施設の一覧から辿る。
+export const SCHEDULE_SOURCES = [
+  { id: "os-chunan", name: "青森県 中南地域のイベント情報", parserKey: "chunan",
+    sourceUrl: "https://www.pref.aomori.lg.jp/soshiki/kotsu/ch-renkei/ch-renkei_event.html" },
+  { id: "os-hirosaki-moca", name: "弘前れんが倉庫美術館", parserKey: "moca",
+    sourceUrl: "https://www.hirosaki-moca.jp/events/" },
+  { id: "os-hirosaki-kaikan", name: "弘前市民会館", parserKey: "kaikan",
+    sourceUrl: "https://www.hirosaki-kaikan.jp/event_calendar/" },
+  { id: "os-hirosaki-tenjikan", name: "弘前市立百石町展示館", parserKey: "tenjikan",
+    sourceUrl: "https://www.city.hirosaki.aomori.jp/tenjikan/schedule/" },
+  { id: "os-hirosaki-bunka", name: "弘前文化センター", parserKey: "bunka",
+    sourceUrl: "https://www.city.hirosaki.aomori.jp/hirosakibunka/" },
+] as const;
+
+export type ScheduleKey = (typeof SCHEDULE_SOURCES)[number]["parserKey"];
+
 export const SEED_OFFICIAL_SOURCES: OfficialSource[] = [
+  ...SCHEDULE_SOURCES.map((source): OfficialSource => ({
+    ...source,
+    orgType: source.parserKey === "chunan" ? "municipality" : "public_facility",
+    municipalityCode: source.parserKey === "chunan" ? null : "hirosaki",
+    fetchType: "html_list",
+    attributionText: `出典：${source.name}`,
+    licenseNote: "開催概要と出典リンクを掲載",
+    fetchIntervalH: 6,
+    isActive: true,
+    lastFetchedAt: null,
+    consecutiveErrors: 0,
+  })),
   {
     id: "os-hirosaki-city",
     name: "弘前市公式 市からのお知らせ（イベント・参加者募集抽出）",
@@ -37,7 +65,7 @@ export const SEED_OFFICIAL_SOURCES: OfficialSource[] = [
     orgType: "tourism_assoc",
     municipalityCode: "hirosaki",
     fetchType: "html_list",
-    sourceUrl: "https://www.hirosaki-kanko.or.jp/edit.html?id=event",
+    sourceUrl: "https://www.hirosaki-kanko.or.jp/cat_index.html?sbt=CAT002",
     parserKey: "hirosaki_kanko",
     attributionText: "出典：弘前観光コンベンション協会",
     licenseNote: "利用規約確認済み・詳細リンク誘導",

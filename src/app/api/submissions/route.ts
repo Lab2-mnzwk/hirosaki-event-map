@@ -4,6 +4,7 @@ import { getDataStore } from "@/lib/data";
 import { MUNICIPALITY_MAP } from "@/data/municipalities";
 import type { EventRecord, MunicipalityCode } from "@/types/domain";
 import { isSafeHttpUrl } from "@/lib/html-safety";
+import { enforceSubmissionLimit } from "@/lib/submission-limit";
 
 const submissionSchema = z.object({
   organizerName: z.string().min(2).max(80),
@@ -43,12 +44,18 @@ const submissionSchema = z.object({
   isFree: z.boolean().default(true),
   isPublicEventConfirmed: z.literal(true),
   /** スパムボット対策用ハニーポット（人間は空のまま送信） */
-  websiteTrap: z.string().max(0).optional().or(z.literal("")),
+  websiteTrap: z.string().optional().or(z.literal("")),
 });
 
 export async function POST(req: NextRequest) {
+  const limited = await enforceSubmissionLimit(req, "submit", 5);
+  if (limited) return limited;
   try {
     const body = await req.json();
+    // ハニーポットに値が入っていればボットとみなし、検知されにくいよう200で静かに破棄する
+    if (body && typeof body.websiteTrap === "string" && body.websiteTrap.trim().length > 0) {
+      return NextResponse.json({ ok: true, event: { title: "" } }, { status: 200 });
+    }
     const parsed = submissionSchema.parse(body);
     const dataStore = getDataStore();
     const venues = await dataStore.listVenues();

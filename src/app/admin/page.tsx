@@ -276,12 +276,24 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleDryRunCron = async () => {
-    const res = await adminFetch("/api/cron/pipeline");
-    const json = (await res.json()) as { mode?: string; logs?: string[] };
-    if (res.ok) {
-      showToast(`バッチ実行完了 (${json.mode}): ${json.logs?.[0] ?? ""}`);
-      loadOverview();
+  const [runningCron, setRunningCron] = useState(false);
+
+  const handleDryRunCron = async (scope: "all" | "instagram" = "all") => {
+    setRunningCron(true);
+    try {
+      const url = scope === "instagram" ? "/api/cron/pipeline?scope=instagram" : "/api/cron/pipeline";
+      const res = await adminFetch(url);
+      const json = (await res.json().catch(() => ({}))) as { mode?: string; logs?: string[]; error?: string };
+      if (res.ok) {
+        showToast(`実行完了 (${json.mode ?? "ok"}): ${(json.logs ?? []).join(" / ")}`);
+        loadOverview();
+      } else {
+        showToast(json.error ?? `バッチ実行に失敗しました（HTTP ${res.status}）`);
+      }
+    } catch {
+      showToast("バッチ実行中に通信エラーまたはタイムアウトが発生しました。");
+    } finally {
+      setRunningCron(false);
     }
   };
 
@@ -293,7 +305,7 @@ export default function AdminDashboardPage() {
         mode === "single_url"
           ? { mode: "single_url", url: officialUrl }
           : mode === "hirosaki_index"
-            ? { mode: "hirosaki_index", maxPagesPerMunicipality: 15 }
+            ? { mode: "hirosaki_index" }
             : { mode: "all_9_municipalities" };
       const res = await adminFetch("/api/admin/crawl-official", {
         method: "POST",
@@ -305,7 +317,7 @@ export default function AdminDashboardPage() {
         showToast(json.error ?? "実巡回に失敗しました。");
       } else {
         setCrawlReport(json);
-        showToast(`公的サイト実巡回完了：${json.pagesVisited}ページ解析 → ${json.eventsUpserted}件を地図へ反映`);
+        showToast(`公的サイト実巡回完了：${json.pagesVisited}ページ解析 → ${json.eventsUpserted}件を抽出（確認待ちを含む）`);
         loadOverview();
       }
     } finally {
@@ -827,11 +839,21 @@ export default function AdminDashboardPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={handleDryRunCron}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#162a42] text-white text-xs font-bold"
+                  disabled={crawlingOfficial || runningCron}
+                  onClick={() => handleDryRunCron("instagram")}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#d62976] hover:bg-pink-700 text-white text-xs font-bold disabled:opacity-50"
+                >
+                  <Instagram className="w-3.5 h-3.5" />
+                  {runningCron ? "実行中..." : "Instagramのみ巡回"}
+                </button>
+                <button
+                  type="button"
+                  disabled={crawlingOfficial || runningCron}
+                  onClick={() => handleDryRunCron("all")}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#162a42] text-white text-xs font-bold disabled:opacity-50"
                 >
                   <PlayCircle className="w-3.5 h-3.5" />
-                  統合Cronを実行
+                  {runningCron ? "実行中..." : "統合Cronを実行"}
                 </button>
               </div>
             </div>
@@ -857,7 +879,7 @@ export default function AdminDashboardPage() {
             {crawlReport && (
               <div className="space-y-2 border-t border-slate-200 pt-3">
                 <div className="text-xs font-bold text-[#162a42]">
-                  実巡回結果：{crawlReport.pagesVisited}ページ解析 ／ {crawlReport.eventsUpserted}件を地図へ反映
+                  実巡回結果：{crawlReport.pagesVisited}ページ解析 ／ {crawlReport.eventsUpserted}件を抽出（確認待ちを含む）
                 </div>
                 {crawlReport.perMunicipality && (
                   <div className="flex flex-wrap gap-1.5">

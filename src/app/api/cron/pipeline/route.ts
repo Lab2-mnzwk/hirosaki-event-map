@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const scope = new URL(req.url).searchParams.get("scope") ?? "all";
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();
   const hasIgCredentials = Boolean(
@@ -49,22 +50,24 @@ export async function GET(req: NextRequest) {
 
   try {
     await getDataStore().transact(async (store) => {
-      // 1. 全9市町村の公的サイトを実巡回
-      try {
-        const officialSummary = await crawlWideAreaOfficial({
-          store,
-          deadlineAt: startedMs + OFFICIAL_CRAWL_BUDGET_MS,
-        });
-        processed += officialSummary.pagesVisited;
-        logs.push(
-          `公的実巡回（${officialSummary.municipalitiesCrawled.length}市町村）: ${officialSummary.pagesVisited}ページ解析 → ${officialSummary.eventsUpserted}件反映` +
-            (officialSummary.timedOut
-              ? ` ※制限時間により次回へ繰越: ${officialSummary.municipalitiesSkipped.join(",") || "一部ページ"}`
-              : "")
-        );
-      } catch (err) {
-        failed++;
-        logs.push(`公的実巡回エラー: ${(err as Error).message}`);
+      // 1. 全9市町村の公的サイトを実巡回（scope=instagram の場合はスキップして即座にIGのみ実行）
+      if (scope !== "instagram") {
+        try {
+          const officialSummary = await crawlWideAreaOfficial({
+            store,
+            deadlineAt: startedMs + OFFICIAL_CRAWL_BUDGET_MS,
+          });
+          processed += officialSummary.pagesVisited;
+          logs.push(
+            `公的実巡回（${officialSummary.municipalitiesCrawled.length}市町村）: ${officialSummary.pagesVisited}ページ解析 → ${officialSummary.eventsUpserted}件反映` +
+              (officialSummary.timedOut
+                ? ` ※制限時間により次回へ繰越: ${officialSummary.municipalitiesSkipped.join(",") || "一部ページ"}`
+                : "")
+          );
+        } catch (err) {
+          failed++;
+          logs.push(`公的実巡回エラー: ${(err as Error).message}`);
+        }
       }
 
       // 2. オプトイン登録主催者 Instagram Business Discovery 巡回 → 抽出 → 保存
@@ -246,7 +249,7 @@ export async function GET(req: NextRequest) {
       const finishedAt = new Date().toISOString();
       store.cronRuns.unshift({
         id: `run-${Date.now()}`,
-        jobName: "daily_unified_pipeline",
+        jobName: scope === "instagram" ? "instagram_only_sync" : "daily_unified_pipeline",
         startedAt,
         finishedAt,
         status: failed === 0 ? "succeeded" : "partial_error",

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDataStore } from "@/lib/data";
 import type { MunicipalityCode, Organizer } from "@/types/domain";
 import { requireAdmin } from "@/lib/auth/admin-session";
+import { enforceSubmissionLimit } from "@/lib/submission-limit";
 
 const registerSchema = z.object({
   displayName: z.string().min(2).max(80),
@@ -33,6 +34,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = await enforceSubmissionLimit(req, "register", 3);
+  if (limited) return limited;
   try {
     const body = await req.json();
     const parsed = registerSchema.parse(body);
@@ -45,8 +48,9 @@ export async function POST(req: NextRequest) {
         ? parsed.defaultVenueId
         : null;
 
+    // なりすまし申請による無断収集を防ぐため、公開登録フォームからの初回申請は明示タグ限定モードに固定する
     const effectiveMode =
-      parsed.igAccountType === "PERSONAL" ? "manual_only" : parsed.igCollectionMode;
+      parsed.igAccountType === "PERSONAL" ? "manual_only" : "hashtag_optin_only";
 
     const created: Organizer = {
       id: `org-${Date.now()}`,

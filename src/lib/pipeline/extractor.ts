@@ -155,7 +155,7 @@ function isValidCalendarDate(y: number, m: number, d: number): boolean {
  * 「12月12日 10時〜」のような時刻表記は終了日として扱わない。
  */
 const RANGE_END_REGEX =
-  /^\s*(?:[(（][^)）]{1,6}[)）])?\s*[〜~～\-－ー–―]\s*(?:(?:令和\s*(元|\d{1,2})\s*年|(20\d{2})\s*年)\s*)?(?:(\d{1,2})\s*月\s*(\d{1,2})\s*日|(\d{1,2})\s*\/\s*(\d{1,2})(?![\d:時])|(\d{1,2})\s*日)/;
+  /^\s*(?:[(（][^)）]{1,6}[)）])?\s*(?:から|[〜~～\-－ー–―−])\s*(?:(?:令和\s*(元|\d{1,2})\s*年|(20\d{2})\s*[年./-])\s*)?(?:(\d{1,2})\s*月\s*(\d{1,2})\s*日|(\d{1,2})\s*[./-]\s*(\d{1,2})(?![\d:時])|(\d{1,2})\s*日)/;
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -196,7 +196,8 @@ function labelContextBefore(text: string, index: number): string {
  * 3. それ以外は最初の有効な日付
  */
 function selectEventDate(normalized: string, ref: Date): DateCandidate | null {
-  let firstPlain: DateCandidate | null = null;
+  let best: DateCandidate | null = null;
+  let score = 0;
   let count = 0;
   for (const m of normalized.matchAll(DATE_CANDIDATE_REGEX)) {
     if (++count > 40 || m.index === undefined) break;
@@ -228,14 +229,22 @@ function selectEventDate(normalized: string, ref: Date): DateCandidate | null {
     const candidate: DateCandidate = { year, month, day, index, end: m.index + m[0].length };
 
     const before = labelContextBefore(normalized, index);
-    if (NON_EVENT_DATE_LABEL.test(before)) continue;
-    if (EVENT_DATE_LABEL.test(before)) return candidate;
-    firstPlain ??= candidate;
+    if (NON_EVENT_DATE_LABEL.test(before) || /^[ \t]*(?:更新|掲載|投稿日|公開日)/.test(normalized.slice(candidate.end))) continue;
+    const priority = /会期|開催期間|点灯期間|^【?期間/.test(before) ? 4 :
+      /日時|開催日|日程|期日/.test(before) ? 3 : EVENT_DATE_LABEL.test(before) ? 2 : 1;
+    if (priority > score) {
+      best = candidate;
+      score = priority;
+    }
   }
-  return firstPlain;
+  return best;
 }
 
 function extractTimes(normalized: string): { start: string; end: string | null } | null {
+  // 開場や整理券配布を開演時刻にしない。次の公演の時刻も混ぜない。
+  const curtain = normalized.match(/開演\s*[:：]?\s*(\d{1,2}:\d{2}|(?:午前|午後)?\s*\d{1,2}時(?:\d{1,2}分)?)(?:\s*終演\s*[:：]?\s*(\d{1,2}:\d{2}|\d{1,2}時(?:\d{1,2}分)?))?/);
+  if (curtain) normalized = curtain[1] + (curtain[2] ? "〜" + curtain[2] : "");
+  normalized = normalized.replace(/から/g, "〜");
   // コロン時刻（18:30〜20:30）
   const colonRange = normalized.match(/(\d{1,2}):(\d{2})\s*[〜~\-ー～]\s*(\d{1,2}):(\d{2})/);
   if (colonRange) {
@@ -259,6 +268,9 @@ function extractTimes(normalized: string): { start: string; end: string | null }
     return { start: `${pad2(sh)}:${sm}`, end: `${pad2(eh)}:${em}` };
   }
 
+  const colonStart = normalized.match(/(?:^|[^\d:])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/);
+  if (colonStart) return { start: pad2(Number(colonStart[1])) + ":" + colonStart[2], end: null };
+
   // 開始時刻のみ（18時30分〜）
   const jpStart = normalized.match(/(午前|午後)?\s*(\d{1,2})\s*時(?!間)(?:\s*(\d{1,2})\s*分)?/);
   if (jpStart) {
@@ -271,14 +283,20 @@ function extractTimes(normalized: string): { start: string; end: string | null }
   return null;
 }
 
+function normalizeSchedule(text: string): string {
+  return text.normalize("NFKC")
+    .replace(/(?:日[ \t]+時|期[ \t]+間|会[ \t]+期|日[ \t]+程|開[ \t]+催[ \t]*日)/g, s => s.replace(/\s/g, ""))
+    .replace(/(?:^|(?<=[^\w]))R(\d{1,2})年/gi, (_, year) => "令和" + year + "年");
+}
+
 export function parseJapaneseDateAndTime(text: string, referenceIso: string): ParsedJapaneseDate {
   const ref = new Date(referenceIso);
-  const normalized = text.normalize("NFKC");
+  const normalized = normalizeSchedule(text);
   const empty: ParsedJapaneseDate = { startAt: null, endAt: null, datePrecision: "date_only", hasTime: false };
 
   const chosen = selectEventDate(normalized, ref);
   if (!chosen) return empty;
-  const { year, month, day, index: matchIndex, end: matchEnd } = chosen;
+  const { year, month, day, end: matchEnd } = chosen;
 
   // 複数日期間（12月12日〜1月12日 等）
   let endDate: { y: number; m: number; d: number } | null = null;
@@ -297,8 +315,11 @@ export function parseJapaneseDateAndTime(text: string, referenceIso: string): Pa
   }
 
   const startKey = `${year}-${pad2(month)}-${pad2(day)}`;
-  // 時刻は「選んだ開催日の近く」を優先し、見つからなければ本文全体から探す
-  const times = extractTimes(normalized.slice(matchIndex, matchIndex + 120)) ?? extractTimes(normalized);
+  // 別の日付・申込・連絡先・注記の時刻を借りない。
+  const after = normalized.slice(matchEnd + (rangeMatch?.[0].length ?? 0));
+  const near = after.slice(0, 240).split(/※|申込|締切|問い合わせ|配布日時|(?:\d{1,2}月\d{1,2}日)/)[0];
+  const explicitTime = normalized.match(/(?:開催時間|点灯時間|開館時間|^時間)[】:\s]*([^\n※]+)/m)?.[1];
+  const times = extractTimes(near) ?? (explicitTime ? extractTimes(explicitTime) : null);
 
   if (endDate) {
     const endKey = `${endDate.y}-${pad2(endDate.m)}-${pad2(endDate.d)}`;
@@ -325,6 +346,38 @@ export function parseJapaneseDateAndTime(text: string, referenceIso: string): Pa
     datePrecision: "date_only",
     hasTime: false,
   };
+}
+
+/** 公的な日程欄。連続した会期と「19日・20日」のような個別開催を区別する。 */
+export function parseOfficialDates(text: string, referenceIso: string): ParsedJapaneseDate[] {
+  const normalized = normalizeSchedule(text);
+  const first = parseJapaneseDateAndTime(normalized, referenceIso);
+  if (!first.startAt) return [];
+  if (first.datePrecision === "multi_day_range") return [first];
+  const chosen = selectEventDate(normalized, new Date(referenceIso))!;
+  let tail = normalized.slice(chosen.end);
+  const days = [first.startAt.slice(0, 10)];
+  let { year, month } = chosen;
+  while (days.length < 60) {
+    const next = tail.match(/^\s*(?:\([^)]{1,6}\))?\s*[・、,]\s*(?:(20\d\d)年)?(?:(\d{1,2})[月/])?(\d{1,2})(?:日|(?=\())/);
+    if (!next) break;
+    const m = Number(next[2] ?? month);
+    year = next[1] ? Number(next[1]) : year + Number(m < month);
+    month = m;
+    const d = Number(next[3]);
+    if (!isValidCalendarDate(year, month, d)) break;
+    days.push([year, pad2(month), pad2(d)].join("-"));
+    tail = tail.slice(next[0].length);
+  }
+  // 日付の直後に複数の開演時刻が続く公演。別日程の段落までは読まない。
+  const slotText = tail.split(/※|申込|問い合わせ|\d{1,2}月\d{1,2}日/)[0].slice(0, 200);
+  const shows = slotText.match(/開演\s*:?\s*\d{1,2}:\d{2}(?:\s*終演\s*:?\s*\d{1,2}:\d{2})?/g);
+  const clocks = slotText.match(/[➀➁➂➃➄]\s*\d{1,2}:\d{2}/g);
+  const slots = shows?.length ? shows : clocks;
+  if (days.length === 1 && !slots?.length) return [first];
+  return days.flatMap(day => (slots ?? [slotText]).map(slot =>
+    parseJapaneseDateAndTime(day + " " + slot, referenceIso)
+  ));
 }
 
 function parseSimpleDate(text: string, referenceIso: string): { startAt: string | null; endAt: string | null } {

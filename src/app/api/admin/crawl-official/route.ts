@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDataStore } from "@/lib/data";
 import {
+  crawlMunicipalityOfficial,
   crawlSingleOfficialPage,
   crawlWideAreaOfficial,
   findCrawlConfigForUrl,
@@ -20,7 +21,7 @@ const crawlSchema = z.object({
     .enum(["hirosaki", "kuroishi", "hirakawa", "tsugaru", "owani", "fujisaki", "itayanagi", "tsuruta", "nishimeya"])
     .optional(),
   url: z.string().url().optional(),
-  maxPagesPerMunicipality: z.number().int().min(1).max(15).optional(),
+  maxPagesPerMunicipality: z.number().int().min(1).max(25).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -41,6 +42,21 @@ export async function POST(req: NextRequest) {
           { error: "登録済みの自治体・観光協会サイト（巡回設定の公式ホスト）のURLのみ指定できます。" },
           { status: 400 }
         );
+      }
+      // 月間予定への入口だけが掲載されている場合は、対象月のページも巡回する。
+      if (crawlConfig.scheduleKey && crawlConfig.indexUrls.includes(new URL(parsed.url).href)) {
+        const result = await dataStore.transact(async store => {
+          const out = await crawlMunicipalityOfficial({ store, config: crawlConfig, deadlineAt });
+          store.cronRuns.unshift({
+            id: `run-official-${Date.now()}`, jobName: "official_single_url",
+            startedAt, finishedAt: new Date().toISOString(), status: "succeeded",
+            itemsProcessed: out.pagesVisited, itemsFailed: out.errors,
+            summary: `${crawlConfig.organizerLabel}の一覧から${out.eventsUpserted}件を抽出（確認待ちを含む）`,
+          });
+          store.cronRuns = store.cronRuns.slice(0, 20);
+          return out;
+        });
+        return NextResponse.json({ ok: true, mode: "single_url", ...result });
       }
       const pageRes = await dataStore.transact(async (store) => {
         const result = await crawlSingleOfficialPage({
@@ -63,7 +79,7 @@ export async function POST(req: NextRequest) {
           status: "succeeded",
           itemsProcessed: 1,
           itemsFailed: 0,
-          summary: `${result.pageTitle} (${parsed.url}) → ${result.extractedCount}件を抽出・地図登録`,
+          summary: `${result.pageTitle} (${parsed.url}) → ${result.extractedCount}件を抽出（確認待ちを含む）`,
         });
         return result;
       });
@@ -102,7 +118,7 @@ export async function POST(req: NextRequest) {
         itemsProcessed: result.pagesVisited,
         itemsFailed: 0,
         summary:
-          `${scopeLabel}の公的サイトを実巡回：${result.pagesVisited}ページ解析 → ${result.eventsUpserted}件のイベントを抽出・地図反映` +
+          `${scopeLabel}の公的サイトを実巡回：${result.pagesVisited}ページ解析 → ${result.eventsUpserted}件のイベントを抽出（確認待ちを含む）` +
           (result.timedOut ? `（制限時間により未巡回: ${result.municipalitiesSkipped.join(",") || "一部ページ"}）` : ""),
       });
       store.cronRuns = store.cronRuns.slice(0, 20);

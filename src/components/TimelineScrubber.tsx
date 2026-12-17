@@ -1,211 +1,103 @@
 "use client";
 
-import { Play, Pause, SkipBack, SkipForward, Sparkles } from "lucide-react";
-import type { EventRecord } from "@/types/domain";
-import { formatJstDateLabel, isEventOnDateKey } from "@/lib/date-utils";
-
-export type TimelineRangePreset = "recent14" | "30d" | "60d";
+import { useEffect, useRef } from "react";
+import { Pause, Play, Sparkles } from "lucide-react";
+import { formatJstDateLabel } from "@/lib/date-utils";
+import { RANGES, type CalendarDay, type TimelineRange } from "@/lib/explorer-dates";
 
 interface TimelineScrubberProps {
-  dateKeys: string[];
-  selectedIndex: number;
-  rangePreset: TimelineRangePreset;
+  days: CalendarDay[];
+  first: number;
+  last: number;
+  range: TimelineRange;
   isPlaying: boolean;
   previewEnabled: boolean;
-  events: EventRecord[];
   onSelectIndex: (idx: number) => void;
-  onChangeRangePreset: (preset: TimelineRangePreset) => void;
+  onChangeRange: (range: TimelineRange) => void;
   onTogglePlay: () => void;
   onTogglePreview: () => void;
 }
 
 export function TimelineScrubber({
-  dateKeys,
-  selectedIndex,
-  rangePreset,
-  isPlaying,
-  previewEnabled,
-  events,
-  onSelectIndex,
-  onChangeRangePreset,
-  onTogglePlay,
-  onTogglePreview,
+  days, first, last, range, isPlaying, previewEnabled,
+  onSelectIndex, onChangeRange, onTogglePlay, onTogglePreview,
 }: TimelineScrubberProps) {
-  const selectedKey = dateKeys[selectedIndex] ?? dateKeys[0];
-  const selectedLabel = formatJstDateLabel(selectedKey);
+  const track = useRef<HTMLDivElement>(null);
+  const maxCount = Math.max(1, ...days.map(d => d.events.length));
+  const weekend = first !== last;
 
-  const dailyStats = dateKeys.map((dk) => {
-    let official = 0;
-    let organizer = 0;
-    for (const ev of events) {
-      if (isEventOnDateKey(ev, dk)) {
-        if (ev.sourceTrustTier === "official") official++;
-        else organizer++;
+  // 画面全体をスクロールせず、選択日だけを横スクロールの範囲内に収める。
+  useEffect(() => {
+    const row = track.current;
+    if (!row) return;
+    const reveal = () => {
+      const start = row.children[first] as HTMLElement;
+      const end = row.children[last] as HTMLElement;
+      if (start.offsetLeft < row.scrollLeft || end.offsetLeft + end.offsetWidth > row.scrollLeft + row.clientWidth) {
+        row.scrollLeft = (start.offsetLeft + end.offsetLeft + end.offsetWidth - row.clientWidth) / 2;
       }
-    }
-    return { dateKey: dk, official, organizer, total: official + organizer };
-  });
-
-  const maxCount = Math.max(1, ...dailyStats.map((s) => s.total));
-  const currentStat = dailyStats[selectedIndex] ?? { official: 0, organizer: 0, total: 0 };
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [first, last, range]);
 
   return (
-    <div className="bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-4 py-3 shadow-[0_-8px_24px_-12px_rgba(22,42,66,0.16)]">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-        {/* 再生コントロール＋選択日表示 */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onTogglePlay}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-xs ${
-              isPlaying
-                ? "bg-[#c84b31] text-white"
-                : "bg-[#162a42] text-white hover:bg-[#1e3a5f]"
-            }`}
-          >
-            {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            <span>{isPlaying ? "停止" : "時系列を再生"}</span>
-          </button>
-
-          <div className="inline-flex items-center border border-slate-200 rounded-lg overflow-hidden bg-slate-50">
-            <button
-              type="button"
-              onClick={() => onSelectIndex(Math.max(0, selectedIndex - 1))}
-              className="p-1.5 hover:bg-slate-200/70 text-slate-600"
-              aria-label="前日"
-            >
-              <SkipBack className="w-3.5 h-3.5" />
-            </button>
-            <span className="px-2.5 text-xs font-bold text-[#162a42] tabular-nums">
-              {selectedLabel.full}
-            </span>
-            <button
-              type="button"
-              onClick={() => onSelectIndex(Math.min(dateKeys.length - 1, selectedIndex + 1))}
-              className="p-1.5 hover:bg-slate-200/70 text-slate-600"
-              aria-label="翌日"
-            >
-              <SkipForward className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <span className="text-xs text-slate-600 hidden sm:inline">
-            開催 <strong className="text-[#162a42]">{currentStat.total}</strong>件
-            <span className="text-slate-400 mx-1">/</span>
-            <span className="text-[#1a7f4b] font-medium">公的 {currentStat.official}</span>
-            <span className="text-slate-400 mx-1">・</span>
-            <span className="text-[#d93829] font-medium">民間 {currentStat.organizer}</span>
-          </span>
-        </div>
-
-        {/* 予告トグル＆レンジ切替 */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onTogglePreview}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
-              previewEnabled
-                ? "bg-amber-50 border-amber-300 text-amber-900"
-                : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            <Sparkles className="w-3 h-3" />
-            <span>+2日予告ピン</span>
-          </button>
-
-          <div className="inline-flex bg-slate-100 rounded-lg p-0.5 text-[11px]">
-            {(
-              [
-                { id: "recent14", label: "昨日〜14日" },
-                { id: "30d", label: "30日" },
-                { id: "60d", label: "60日" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onChangeRangePreset(opt.id)}
-                className={`px-2 py-1 rounded-md font-medium transition-colors ${
-                  rangePreset === opt.id ? "bg-white text-[#162a42] shadow-xs" : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* 日別ヒストグラムバー（クリックで即ジャンプ） */}
-      <div className="grid gap-1 items-end h-12 mb-1.5" style={{ gridTemplateColumns: `repeat(${dateKeys.length}, minmax(0, 1fr))` }}>
-        {dailyStats.map((stat, idx) => {
-          const isSelected = idx === selectedIndex;
-          const label = formatJstDateLabel(stat.dateKey);
-          const offPct = (stat.official / maxCount) * 100;
-          const orgPct = (stat.organizer / maxCount) * 100;
+    <section aria-label="開催日タイムライン" className="bg-white border-t border-slate-200 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:px-4">
+      <div ref={track} className="relative flex gap-1 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:thin]">
+        {days.map(({ key, official, local, events }, index) => {
+          const label = formatJstDateLabel(key);
+          const selected = index >= first && index <= last;
           return (
-            <button
-              key={stat.dateKey}
-              type="button"
-              onClick={() => onSelectIndex(idx)}
-              title={`${label.full}: 合計${stat.total}件（自治体・公的${stat.official} / 地域・民間${stat.organizer}）`}
-              className={`group flex flex-col justify-end items-center h-full rounded-t-md px-0.5 pt-1 transition-all ${
-                isSelected
-                  ? "bg-[#162a42]/10 ring-1 ring-[#162a42]/40"
-                  : "hover:bg-slate-100"
-              }`}
-            >
-              <div className="w-full max-w-[18px] flex flex-col justify-end h-8 gap-[1px]">
-                {stat.organizer > 0 && (
-                  <div
-                    className="w-full rounded-t-[2px] bg-[#c84b31]"
-                    style={{ height: `${Math.max(18, orgPct)}%` }}
-                  />
-                )}
-                {stat.official > 0 && (
-                  <div
-                    className="w-full rounded-t-[2px] bg-[#2d6a4f]"
-                    style={{ height: `${Math.max(18, offPct)}%` }}
-                  />
-                )}
-                {stat.total === 0 && (
-                  <div className="w-full h-[2px] bg-slate-200 rounded-full" />
-                )}
-              </div>
-              <span
-                className={`text-[9px] leading-none mt-1 tabular-nums ${
-                  isSelected
-                    ? "font-bold text-[#162a42]"
-                    : label.isWeekend
-                      ? "text-[#c84b31] font-medium"
-                      : "text-slate-400"
-                }`}
-              >
-                {dateKeys.length <= 16
-                  ? label.short
-                  : dateKeys.length <= 32
-                    ? idx % 3 === 0
-                      ? label.short
-                      : ""
-                    : idx % 6 === 0
-                      ? label.short
-                      : ""}
+            <button type="button" key={key}
+              onClick={() => onSelectIndex(index)}
+              aria-pressed={selected}
+              aria-label={label.full + " " + events.length + "件"}
+              title={label.full + "　自治体・公的 " + official + "件　地域・民間 " + local + "件"}
+              className={`flex flex-col items-center justify-between min-w-12 flex-1 rounded-lg py-1 text-[11px] whitespace-nowrap tabular-nums focus-visible:outline-offset-[-2px] ${selected
+                ? "bg-[#162a42] text-white" : "bg-slate-50 hover:bg-slate-100 text-slate-600"}`}>
+              <span className="text-xs font-bold">{events.length}<span className="text-[10px] font-normal">件</span></span>
+              <span className="flex h-5 w-4 flex-col justify-end my-0.5 overflow-hidden rounded-sm" aria-hidden="true">
+                {local > 0 && <span className="bg-[#df6646] min-h-0.5" style={{ height: local / maxCount * 100 + "%" }} />}
+                {official > 0 && <span className="bg-emerald-600 min-h-0.5" style={{ height: official / maxCount * 100 + "%" }} />}
+                {!events.length && <span className="h-0.5 bg-slate-300" />}
+              </span>
+              <span className={label.isWeekend && !selected ? "text-[#b54027] font-bold" : "font-medium"}>
+                {index === 1 ? "今日" : Number(key.slice(8)) === 1 || index === 0 ? label.short : Number(key.slice(8))}
+                <span className="ml-0.5">({label.weekday})</span>
               </span>
             </button>
           );
         })}
       </div>
-
-      {/* スライダー本体 */}
-      <input
-        type="range"
-        min={0}
-        max={dateKeys.length - 1}
-        value={selectedIndex}
-        onChange={(e) => onSelectIndex(Number(e.target.value))}
-        className="w-full accent-[#162a42] h-1.5 bg-slate-200 rounded-lg cursor-pointer"
+      <input type="range" min={0} max={days.length - 1} value={first}
+        onChange={e => onSelectIndex(Number(e.target.value))}
         aria-label="時系列日付スライダー"
-      />
-    </div>
+        aria-valuetext={formatJstDateLabel(days[first].key).full + (weekend ? "から日曜まで" : "")}
+        className="block w-full accent-[#162a42] h-6 cursor-pointer" />
+      <div className="flex items-center justify-between gap-1 text-xs font-semibold">
+        <button type="button" onClick={onTogglePlay} aria-label={isPlaying ? "再生を停止" : "時系列を再生"}
+          className="flex h-11 items-center justify-center gap-1 rounded-lg bg-[#162a42] text-white px-2 sm:px-3">
+          {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+          {isPlaying ? "停止" : "再生"}
+        </button>
+        <button type="button" onClick={onTogglePreview} aria-pressed={!weekend && previewEnabled}
+          disabled={weekend} aria-label={weekend ? "週末は予告ピンなし" : "2日先までの予告ピン"}
+          className={`h-11 flex items-center justify-center gap-1 rounded-lg px-1.5 border disabled:opacity-60 ${!weekend && previewEnabled
+            ? "bg-amber-50 border-amber-300 text-amber-900" : "border-slate-200 text-slate-600"}`}>
+          <Sparkles size={14} className="hidden min-[360px]:inline" />
+          {weekend ? "土日のみ" : "+2日予告"}
+        </button>
+        <div className="flex bg-slate-100 rounded-lg p-0.5" role="group" aria-label="表示期間">
+          {RANGES.map(n => (
+            <button type="button" key={n} onClick={() => onChangeRange(n)} aria-pressed={range === n}
+              className={`h-10 min-w-11 sm:px-3 rounded-md ${range === n ? "bg-white text-[#162a42] shadow-sm" : "text-slate-600"}`}>
+              {n}日
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }

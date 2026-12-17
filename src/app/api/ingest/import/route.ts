@@ -45,12 +45,20 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    if (items.length > 50) {
+      return NextResponse.json(
+        {
+          error: `1回の一括取り込みは最大50件までです（今回 ${items.length}件）。50件以下に分割して取り込んでください。`,
+        },
+        { status: 400 }
+      );
+    }
 
     const { results, addedEvents } = await getDataStore().transact(async (store) => {
       const batch = await processExternalIngestBatch({
         store,
         sourceAgent: parsed.sourceAgent,
-        items: items.slice(0, 50),
+        items,
         requireOptinHashtag: parsed.requireOptinHashtag,
         enableExternalGeocoding: false,
       });

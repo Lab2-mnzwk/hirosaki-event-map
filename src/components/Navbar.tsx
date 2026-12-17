@@ -1,29 +1,32 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MapPin, UserPlus, CalendarPlus, ShieldCheck } from "lucide-react";
+import { MapPin, UserPlus, CalendarPlus, ShieldCheck, Menu, X } from "lucide-react";
 
 const NAV_ITEMS = [
-  { href: "/", label: "広域マップ×時系列", icon: MapPin },
-  { href: "/register", label: "Instagram連携登録", icon: UserPlus },
-  { href: "/submit", label: "単発イベント投稿", icon: CalendarPlus },
-  { href: "/admin", label: "管理・外部AI連携", icon: ShieldCheck },
+  { href: "/", label: "地図で探す", icon: MapPin },
+  { href: "/register", label: "Instagramで掲載", icon: UserPlus },
+  { href: "/submit", label: "イベントを投稿", icon: CalendarPlus },
+  { href: "/admin", label: "管理者用", icon: ShieldCheck },
 ];
 
 export function Navbar() {
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-[1100] border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-      <div className="max-w-[1600px] mx-auto px-4 h-14 flex items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
-          <span className="w-8 h-8 rounded-xl bg-[#162a42] text-white flex items-center justify-center shadow-sm group-hover:bg-[#c84b31] transition-colors">
+    <header onKeyDown={e => { if (e.key === "Escape") setMenuOpen(false); }}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenuOpen(false); }} className="sticky top-0 z-[1100] border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+      <div className="max-w-[1600px] mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
+        <Link href="/" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 min-w-0 group">
+          <span className="shrink-0 w-8 h-8 rounded-xl bg-[#162a42] text-white flex items-center justify-center shadow-sm group-hover:bg-[#c84b31] transition-colors">
             <MapPin className="w-4 h-4" />
           </span>
           <div className="leading-tight">
-            <div className="text-sm font-bold tracking-tight text-[#162a42]">
-              弘前・周辺9市町村 イベントマップ
+            <div className="text-sm max-[360px]:text-xs font-bold tracking-tight text-[#162a42]">
+              <span className="sm:hidden">弘前イベントマップ</span><span className="hidden sm:inline">弘前・周辺9市町村 イベントマップ</span>
             </div>
             <div className="text-[11px] text-slate-500 hidden sm:block">
               弘前市＋隣接8市町村｜自治体・公的 × 地域・民間
@@ -31,7 +34,16 @@ export function Navbar() {
           </div>
         </Link>
 
-        <nav className="flex items-center gap-1 overflow-x-auto">
+        <Link href="/submit" onClick={() => setMenuOpen(false)}
+          className="ml-auto lg:hidden shrink-0 min-h-11 inline-flex items-center gap-1 font-bold text-xs text-[#af3a24] px-1.5">
+          <CalendarPlus size={16} />投稿
+        </Link>
+        <button className="grid lg:hidden size-11 shrink-0 place-items-center rounded-lg hover:bg-slate-100"
+          type="button" aria-expanded={menuOpen} aria-controls="main-navigation" aria-label={menuOpen ? "メニューを閉じる" : "メニューを開く"}
+          onClick={() => setMenuOpen(!menuOpen)}>
+          {menuOpen ? <X size={21} /> : <Menu size={21} />}
+        </button>
+        <nav id="main-navigation" className={`items-stretch gap-1 max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:bg-white max-lg:p-3 max-lg:shadow-lg max-lg:flex-col lg:flex lg:items-center lg:overflow-x-auto ${menuOpen ? "flex" : "hidden"}`}>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
@@ -39,7 +51,9 @@ export function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
+                onClick={() => setMenuOpen(false)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex max-lg:min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
                   active
                     ? "bg-[#162a42] text-white shadow-xs"
                     : "text-slate-600 hover:bg-slate-100 hover:text-[#162a42]"
