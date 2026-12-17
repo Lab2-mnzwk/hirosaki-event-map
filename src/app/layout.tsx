@@ -3,6 +3,7 @@ import { Noto_Sans_JP } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { SiteFooter } from "@/components/SiteFooter";
+import { SiteAnalytics } from "@/components/SiteAnalytics";
 
 const notoSansJp = Noto_Sans_JP({
   subsets: ["latin"],
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Navbar />
         <main className="flex-1 flex flex-col">{children}</main>
         <SiteFooter />
+        <SiteAnalytics />
       </body>
     </html>
   );

@@ -132,7 +132,9 @@ export default function RegisterOrganizerPage() {
         <li className="rounded-xl border border-slate-200 bg-white p-3 space-y-1">
           <span className="inline-block px-2 py-0.5 rounded-full bg-[#162a42] text-white text-[10px] font-bold">STEP 3</span>
           <div className="font-bold text-[#162a42]">タグ付きで投稿</div>
-          <p className="text-slate-600 leading-relaxed">本文に日時・会場と <strong>#弘前周辺イベントマップ</strong> を書いて投稿。1日4回（6時間ごと）の巡回で自動反映されます。</p>
+          <p className="text-slate-600 leading-relaxed">
+            本文に日時・会場と <strong>#弘前周辺イベントマップ</strong> を書いて投稿。1日4回（6時間ごと）の巡回で自動反映されます。テキストから日時・会場を取得できない場合は、チラシ画像の解析も試みます（運営確認後に公開）。
+          </p>
         </li>
       </ol>
 
