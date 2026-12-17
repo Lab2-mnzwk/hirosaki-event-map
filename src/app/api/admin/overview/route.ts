@@ -8,6 +8,9 @@ export async function GET(req: NextRequest) {
   const store = await getDataStore().snapshot();
   return NextResponse.json({
     reviewQueue: store.events.filter((e) => e.publishStatus === "needs_review"),
+    publishedEvents: store.events
+      .filter((e) => e.publishStatus === "published")
+      .sort((a, b) => new Date(a.firstStartAt).getTime() - new Date(b.firstStartAt).getTime()),
     publishedCount: store.events.filter((e) => e.publishStatus === "published").length,
     excludedPrivateCount: store.events.filter((e) => e.publishStatus === "excluded_private").length,
     organizers: store.organizers,

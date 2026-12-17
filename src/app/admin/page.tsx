@@ -43,6 +43,7 @@ async function handleLogout() {
 
 interface AdminOverview {
   reviewQueue: EventRecord[];
+  publishedEvents?: EventRecord[];
   publishedCount: number;
   excludedPrivateCount: number;
   organizers: Organizer[];
@@ -149,9 +150,10 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
 
-  // External AI import state
+  // External AI import state（本番誤登録防止のため初期値は空）
   const [importFormat, setImportFormat] = useState<"json" | "csv" | "markdown">("json");
-  const [importText, setImportText] = useState(SAMPLE_WEBHOOK_JSON);
+  const [importText, setImportText] = useState("");
+  const [reviewSubTab, setReviewSubTab] = useState<"pending" | "published">("pending");
   const [importRequireTag, setImportRequireTag] = useState(true);
   const [importResult, setImportResult] = useState<{
     received: number;
@@ -380,11 +382,73 @@ export default function AdminDashboardPage() {
         })}
       </div>
 
-      {/* TAB 1: レビューキュー */}
+      {/* TAB 1: レビューキュー＆公開中イベント管理 */}
       {tab === "review" && (
         <div className="space-y-4">
+          <div className="inline-flex bg-slate-100 rounded-xl p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setReviewSubTab("pending")}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-colors ${
+                reviewSubTab === "pending" ? "bg-white text-[#162a42] shadow-xs" : "text-slate-600"
+              }`}
+            >
+              承認待ち（{overview?.reviewQueue.length ?? 0}件）
+            </button>
+            <button
+              type="button"
+              onClick={() => setReviewSubTab("published")}
+              className={`px-3 py-1.5 rounded-lg font-bold transition-colors ${
+                reviewSubTab === "published" ? "bg-white text-[#162a42] shadow-xs" : "text-slate-600"
+              }`}
+            >
+              公開中イベント（{overview?.publishedCount ?? 0}件）
+            </button>
+          </div>
+
           {loading ? (
             <div className="p-8 text-center text-sm text-slate-500">読み込み中...</div>
+          ) : reviewSubTab === "published" ? (
+            <div className="space-y-2.5">
+              {(overview?.publishedEvents ?? []).length === 0 ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+                  公開中のイベントはありません。
+                </div>
+              ) : (
+                (overview?.publishedEvents ?? []).map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900">
+                          {ev.sourceTrustTier === "official" ? "自治体・公的" : "地域・民間"}
+                        </span>
+                        <span className="text-slate-500">
+                          {ev.municipalityCode ? MUNICIPALITY_MAP[ev.municipalityCode]?.name : "未確定"}
+                        </span>
+                        <span className="text-slate-400">
+                          {formatJstDateLabel(getJstKeyFromIso(ev.firstStartAt)).full}
+                        </span>
+                      </div>
+                      <div className="text-sm font-bold text-[#162a42] break-words">{ev.title}</div>
+                      <div className="text-xs text-slate-500 break-words">
+                        {ev.venueName} ／ {ev.organizerName}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleReviewAction(ev.id, "archive")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-rose-50 hover:text-rose-800 hover:border-rose-300 text-xs font-semibold shrink-0"
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                      非公開（アーカイブ）
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
           ) : !overview || overview.reviewQueue.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500">
               現在レビュー待ちのイベントはありません。
@@ -530,19 +594,31 @@ export default function AdminDashboardPage() {
                 <Upload className="w-4 h-4 text-[#2d6a4f]" />
                 ファイル／ペースト一括取り込み（JSON / CSV / Markdown）
               </div>
-              <div className="inline-flex bg-slate-100 rounded-lg p-0.5 text-xs">
-                {(["json", "csv", "markdown"] as const).map((fmt) => (
-                  <button
-                    key={fmt}
-                    type="button"
-                    onClick={() => setImportFormat(fmt)}
-                    className={`px-2.5 py-1 rounded-md font-semibold uppercase ${
-                      importFormat === fmt ? "bg-white text-[#162a42] shadow-xs" : "text-slate-500"
-                    }`}
-                  >
-                    {fmt}
-                  </button>
-                ))}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportFormat("json");
+                    setImportText(SAMPLE_WEBHOOK_JSON);
+                  }}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-600"
+                >
+                  サンプルを挿入
+                </button>
+                <div className="inline-flex bg-slate-100 rounded-lg p-0.5 text-xs">
+                  {(["json", "csv", "markdown"] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => setImportFormat(fmt)}
+                      className={`px-2.5 py-1 rounded-md font-semibold uppercase ${
+                        importFormat === fmt ? "bg-white text-[#162a42] shadow-xs" : "text-slate-500"
+                      }`}
+                    >
+                      {fmt}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -551,7 +627,7 @@ export default function AdminDashboardPage() {
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
               className="w-full font-mono text-xs p-3 border border-slate-300 rounded-xl bg-slate-50 focus:bg-white"
-              placeholder="外部AIが出力した JSON / CSV / Markdown を貼り付けてください"
+              placeholder={'外部AIが出力した JSON / CSV / Markdown を貼り付けてください。\n例: { "sourceAgent": "muse_ai", "items": [ { "postUrl": "https://www.instagram.com/p/...", "title": "...", "summary": "...", "hashtags": ["#弘前イベントマップ"], "visibility": "open_public" } ] }'}
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">

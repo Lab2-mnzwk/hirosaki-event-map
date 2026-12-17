@@ -19,18 +19,35 @@ interface TsugaruTimelineMapProps {
 
 type TileStyle = "bright" | "basic" | "gsi";
 
+function isInstagramEvent(ev: EventRecord): boolean {
+  if (ev.sourceTrustTier === "official") return false;
+  return (
+    ev.sourceTrustTier === "verified_organizer" ||
+    ev.sources.some(
+      (s) =>
+        s.sourceType === "instagram_api" ||
+        s.sourceType === "external_ai_webhook" ||
+        /instagram\.com/i.test(s.url)
+    ) ||
+    Boolean(ev.primarySourceUrl && /instagram\.com/i.test(ev.primarySourceUrl))
+  );
+}
+
 /** Googleマップ風のティアドロップピン（開催中）および予告ドット（+2日先） */
 function buildPinIcon(ev: EventRecord, phase: "active" | "upcoming", isSelected: boolean): L.DivIcon {
   const isOfficial = ev.sourceTrustTier === "official";
+  const isInstagram = isInstagramEvent(ev);
   const isDisrupted = ev.eventStatus !== "scheduled";
 
   const fill = isDisrupted
     ? "#64748b"
     : isOfficial
       ? "#1a7f4b"
-      : "#d93829";
+      : isInstagram
+        ? "#d62976"
+        : "#d93829";
 
-  const badgeText = isDisrupted ? "!" : isOfficial ? "公" : "民";
+  const badgeText = isDisrupted ? "!" : isOfficial ? "公" : isInstagram ? "IG" : "民";
 
   if (phase === "upcoming") {
     const dotSize = 18;
@@ -47,7 +64,7 @@ function buildPinIcon(ev: EventRecord, phase: "active" | "upcoming", isSelected:
           align-items:center;
           justify-content:center;
           color:#ffffff;
-          font-size:8px;
+          font-size:${isInstagram ? "7px" : "8px"};
           font-weight:700;
         ">${badgeText}</div>
       </div>
@@ -66,13 +83,22 @@ function buildPinIcon(ev: EventRecord, phase: "active" | "upcoming", isSelected:
     ? `<span class="tsugaru-pin-pulse" style="position:absolute;left:50%;top:42%;width:${width + 14}px;height:${width + 14}px;border-radius:9999px;background:${fill}40;pointer-events:none;"></span>`
     : "";
 
+  const innerGlyph =
+    isInstagram && !isDisrupted
+      ? `<g fill="none" stroke="${fill}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+           <rect x="11.5" y="11" width="13" height="13" rx="3.4" />
+           <circle cx="18" cy="17.5" r="3.1" />
+           <circle cx="21.7" cy="13.8" r="0.8" fill="${fill}" stroke="none" />
+         </g>`
+      : `<text x="18" y="21.5" text-anchor="middle" fill="${fill}" font-size="${badgeText.length > 1 ? "9.5" : "11.5"}" font-weight="800" font-family="sans-serif">${badgeText}</text>`;
+
   const html = `
     <div style="position:relative;width:${width}px;height:${height}px;filter:drop-shadow(0 4px 6px rgba(15,23,42,0.34));transition:transform 200ms ease;${isSelected ? "transform:scale(1.08);" : ""}">
       ${pulseHtml}
       <svg viewBox="0 0 36 46" width="${width}" height="${height}" style="display:block;position:relative;z-index:2;">
         <path d="M18 1C8.6 1 1 8.6 1 18c0 12.2 15.2 25.4 16.2 26.3a1.2 1.2 0 0 0 1.6 0C19.8 43.4 35 30.2 35 18 35 8.6 27.4 1 18 1z" fill="${fill}" stroke="#ffffff" stroke-width="${isSelected ? "2.6" : "2"}" />
         <circle cx="18" cy="17.5" r="10.5" fill="#ffffff" />
-        <text x="18" y="21.5" text-anchor="middle" fill="${fill}" font-size="${badgeText.length > 1 ? "9.5" : "11.5"}" font-weight="800" font-family="sans-serif">${badgeText}</text>
+        ${innerGlyph}
       </svg>
     </div>
   `;
@@ -240,7 +266,9 @@ export default function TsugaruTimelineMap({
       const tierBadge =
         ev.sourceTrustTier === "official"
           ? `<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:9999px;font-size:10px;font-weight:700;">自治体・公的</span>`
-          : `<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:9999px;font-size:10px;font-weight:700;">地域・民間</span>`;
+          : isInstagramEvent(ev)
+            ? `<span style="background:#fce7f3;color:#9d174d;padding:1px 6px;border-radius:9999px;font-size:10px;font-weight:700;">Instagram経由</span>`
+            : `<span style="background:#fee2e2;color:#991b1b;padding:1px 6px;border-radius:9999px;font-size:10px;font-weight:700;">地域・民間</span>`;
 
       const statusNote =
         phase === "upcoming"
@@ -280,6 +308,15 @@ export default function TsugaruTimelineMap({
               公
             </span>
             自治体・公的
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+            <span className="w-4 h-4 rounded-full bg-[#d62976] text-white inline-flex items-center justify-center shadow-xs">
+              <svg viewBox="0 0 16 16" className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3" />
+                <circle cx="8" cy="8" r="2.6" />
+              </svg>
+            </span>
+            Instagram経由
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
             <span className="w-4 h-4 rounded-full bg-[#d93829] text-white text-[9px] font-bold inline-flex items-center justify-center shadow-xs">
