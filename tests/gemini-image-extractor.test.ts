@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { occurrenceTime } from "@/lib/date-utils";
 import { SEED_VENUES } from "@/data/venues";
 import { extractEventsFromText } from "@/lib/pipeline/extractor";
 import { resolveEventLocation } from "@/lib/pipeline/location";
@@ -229,4 +230,21 @@ test("isGeminiImageFallbackEnabled：キー未設定や初期値では無効、�
   assert.equal(isGeminiImageFallbackEnabled({}), false);
   assert.equal(isGeminiImageFallbackEnabled({ GEMINI_API_KEY: "change-me-please-1234567890" }), false);
   assert.equal(isGeminiImageFallbackEnabled({ GEMINI_API_KEY: "AIzaSyRealLookingKey1234567890" }), true);
+});
+
+test("画像内の会期に終了時刻がないときは仮時刻を表示しない", async () => {
+  const postedAtIso = "2026-12-17T09:00:00+09:00";
+  const img = await extractEventFromInstagramImages({
+    item: { id: "range", media_type: "IMAGE", media_url: SAMPLE_IMAGE_URL,
+      permalink: "https://www.instagram.com/p/range/", timestamp: postedAtIso },
+    caption: "冬の展示会", organizerName: "展示会実行委員会", postedAtIso,
+    apiKey: "local-image-extractor-test-only",
+    fetchImpl: createMockFetch({
+      isEventAnnouncement: true, visibilityScope: "open_public", eventStatus: "scheduled",
+      startDate: "2026-12-23", endDate: "2026-12-27", startTime: "09:00",
+    }),
+  });
+  assert.ok(img?.startAt);
+  assert.equal(occurrenceTime({ id: "range", startAt: img.startAt, endAt: img.endAt,
+    isAllDay: !img.hasTime, datePrecision: img.datePrecision }), "09:00〜");
 });

@@ -343,7 +343,12 @@ export function parseJapaneseDateAndTime(text: string, referenceIso: string): Pa
     ? /(?:開催時間|点灯時間|運行時間|開館時間|^時間)[】:\s]*([^\n※]+)/m
     : /(?:開催時間|点灯時間|運行時間|^時間)[】:\s]*([^\n※]+)/m;
   const explicitTime = normalized.match(explicitPattern)?.[1];
-  const times = extractTimes(near) ?? (explicitTime ? extractTimes(explicitTime) : null);
+  const parsedTimes = extractTimes(near) ?? (explicitTime ? extractTimes(explicitTime) : null);
+  // 異常な時刻や同日の逆転を自動公開に使わず、日付のみの扱いに戻す。
+  const validClock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  const times = parsedTimes && validClock.test(parsedTimes.start) &&
+    (!parsedTimes.end || (validClock.test(parsedTimes.end) && (endDate || parsedTimes.end > parsedTimes.start)))
+    ? parsedTimes : null;
 
   if (endDate) {
     const endKey = `${endDate.y}-${pad2(endDate.m)}-${pad2(endDate.d)}`;

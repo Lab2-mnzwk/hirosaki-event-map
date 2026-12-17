@@ -372,7 +372,7 @@ export async function extractEventFromInstagramImages(params: {
     startAt = `${validStartDate}T${startHm ?? "10:00"}:00+09:00`;
     if (validEndDate && validEndDate !== validStartDate) {
       datePrecision = "multi_day_range";
-      endAt = `${validEndDate}T${endHm ?? "17:00"}:00+09:00`;
+      endAt = `${validEndDate}T${endHm ?? "23:59"}:00+09:00`;
     } else if (startHm) {
       datePrecision = "exact_time";
       if (endHm && endHm > startHm) {

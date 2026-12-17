@@ -24,7 +24,7 @@ let cookie: string;
 test.beforeEach(async () => {
   Object.assign(process.env, {
     DATA_BACKEND: "json", ADMIN_PASSWORD: "local-test-password", ADMIN_SESSION_SECRET: sessionSecret,
-    IG_CALLER_USER_ID: "test", IG_SYSTEM_USER_ACCESS_TOKEN: "test", CRON_SECRET: sessionSecret,
+    GEMINI_API_KEY: "", IG_CALLER_USER_ID: "test", IG_SYSTEM_USER_ACCESS_TOKEN: "test", CRON_SECRET: sessionSecret,
   });
   mock.timers.enable({ apis: ["Date"], now: Date.parse(ref) });
   cookie = ADMIN_COOKIE_NAME + "=" + await createAdminSessionToken(sessionSecret);
@@ -157,4 +157,13 @@ test("公的巡回が全滅した場合はジョブとHTTPともに失敗", asyn
   assert.equal(res.status, 502);
   assert.equal(store.cronRuns[0].status, "failed");
   assert.ok(store.cronRuns[0].itemsFailed > 0);
+});
+
+test("テキスト取込でも不正・逆転した時刻は日付のみとして扱う", async () => {
+  for (const time of ["25:00〜26:00", "19:00〜15:00", "17時75分"]) {
+    const result = await processExternalIngestBatch({ store, sourceAgent: "test", items: [
+      { caption: caption.replace("12:00", time) },
+    ] });
+    assert.equal(occurrenceTime(result.addedEvents[0].occurrences[0]), "時間要確認");
+  }
 });
