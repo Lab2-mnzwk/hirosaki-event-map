@@ -114,6 +114,64 @@ export default function RegisterOrganizerPage() {
         </p>
       </div>
 
+      {/* 掲載までの3ステップ */}
+      <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+        <li className="rounded-xl border border-slate-200 bg-white p-3 space-y-1">
+          <span className="inline-block px-2 py-0.5 rounded-full bg-[#162a42] text-white text-[10px] font-bold">STEP 1</span>
+          <div className="font-bold text-[#162a42]">アカウントを申請</div>
+          <p className="text-slate-600 leading-relaxed">下のフォームから公開プロアカウント（ビジネス／クリエイター）を申請します。</p>
+        </li>
+        <li className="rounded-xl border border-slate-200 bg-white p-3 space-y-1">
+          <span className="inline-block px-2 py-0.5 rounded-full bg-[#162a42] text-white text-[10px] font-bold">STEP 2</span>
+          <div className="font-bold text-[#162a42]">運営が確認・承認</div>
+          <p className="text-slate-600 leading-relaxed">内容を確認し承認します（初回のみ Instagram DM でご本人確認を行う場合があります）。</p>
+        </li>
+        <li className="rounded-xl border border-slate-200 bg-white p-3 space-y-1">
+          <span className="inline-block px-2 py-0.5 rounded-full bg-[#162a42] text-white text-[10px] font-bold">STEP 3</span>
+          <div className="font-bold text-[#162a42]">タグ付きで投稿</div>
+          <p className="text-slate-600 leading-relaxed">本文に日時・会場と <strong>#弘前周辺イベントマップ</strong> を書いて投稿。1日4回（6時間ごと）の巡回で自動反映されます。</p>
+        </li>
+      </ol>
+
+      {/* ご利用時のご注意・よくある質問（フォームの邪魔にならないよう折りたたみ） */}
+      <details className="rounded-2xl border border-slate-200 bg-[#faf9f6] px-4 py-3 text-xs text-slate-700">
+        <summary className="cursor-pointer font-bold text-[#162a42]">
+          ご利用時のご注意・よくある質問（反映タイミング／修正・削除／2回投稿したとき）
+        </summary>
+        <dl className="mt-3 space-y-2.5 leading-relaxed border-t border-slate-200/80 pt-3">
+          <div>
+            <dt className="font-bold text-[#162a42]">・いつマップに反映されますか？</dt>
+            <dd className="text-slate-600 mt-0.5">
+              1日4回（5時・11時・17時・23時ごろ）に最新のフィード・リール投稿（直近8件）を自動確認して反映します。ストーリーズは対象外です。
+            </dd>
+          </div>
+          <div>
+            <dt className="font-bold text-[#162a42]">・投稿の書き方にコツはありますか？</dt>
+            <dd className="text-slate-600 mt-0.5">
+              キャプション（本文）のテキストから日時と会場を読み取ります。チラシ画像の中だけに書かれている場合は読み取れないため、本文にも「開催日・時間・会場名」をご記入ください。
+            </dd>
+          </div>
+          <div>
+            <dt className="font-bold text-[#162a42]">・投稿後にキャプションを修正・削除した場合は？</dt>
+            <dd className="text-slate-600 mt-0.5">
+              一度取り込んだ投稿は自動上書き・自動削除されません。日時変更や中止・取り下げがある場合は、元投稿を更新のうえ必要に応じて運営へご連絡ください（マップ上でも常に元投稿で最新情報を確認するよう案内しています）。なお、投稿時にタグを付け忘れた場合は、直近8投稿以内であれば後からタグを追記すると次回巡回で取り込まれます。
+            </dd>
+          </div>
+          <div>
+            <dt className="font-bold text-[#162a42]">・同じイベントを2回投稿した場合（事前告知＋前日リマインド等）は？</dt>
+            <dd className="text-slate-600 mt-0.5">
+              同じ主催者・開催日・会場の投稿は重複チェックが働き、2重掲載にならないよう自動保留されます。リマインド投稿にはタグを付けない運用がもっとも確実です。
+            </dd>
+          </div>
+          <div>
+            <dt className="font-bold text-[#162a42]">・個人アカウントや1回だけの告知の場合は？</dt>
+            <dd className="text-slate-600 mt-0.5">
+              Instagramの仕様上、個人アカウントは自動連携できません。プロアカウントへ無料切替いただくか、<Link href="/submit" className="underline font-semibold text-[#162a42]">イベント投稿フォーム</Link>から1件ずつご申請ください。
+            </dd>
+          </div>
+        </dl>
+      </details>
+
       {successMsg && (
         <div tabIndex={-1} id="registration-notice" role="status" className="scroll-mt-20 bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3 text-sm text-emerald-900">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />

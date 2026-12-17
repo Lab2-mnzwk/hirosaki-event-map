@@ -23,6 +23,7 @@ const submissionSchema = z.object({
     "other",
   ]),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
   startTime: z.string().regex(/^\d{2}:\d{2}$/),
   endTime: z.string().regex(/^\d{2}:\d{2}$/).optional().or(z.literal("")),
   municipalityCode: z.enum([
@@ -63,8 +64,24 @@ export async function POST(req: NextRequest) {
     const matchedVenue = parsed.venueId ? venues.find((v) => v.id === parsed.venueId) : null;
     const muni = MUNICIPALITY_MAP[parsed.municipalityCode as MunicipalityCode];
 
+    const endDate = parsed.endDate?.trim() || "";
+    if (endDate && endDate < parsed.date) {
+      return NextResponse.json(
+        { error: "終了日は開催日（開始日）以降の日付を指定してください。" },
+        { status: 400 }
+      );
+    }
+
+    const isMultiDay = Boolean(endDate && endDate > parsed.date);
     const startAt = `${parsed.date}T${parsed.startTime}:00+09:00`;
-    const endAt = parsed.endTime ? `${parsed.date}T${parsed.endTime}:00+09:00` : null;
+    const endAt = isMultiDay
+      ? `${endDate}T${parsed.endTime || "23:59"}:00+09:00`
+      : parsed.endTime
+        ? `${parsed.date}T${parsed.endTime}:00+09:00`
+        : null;
+    const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+    const timeRange = parsed.endTime ? `${parsed.startTime}〜${parsed.endTime}` : `${parsed.startTime}〜`;
+    const scheduleNote = isMultiDay ? `${md(parsed.date)}〜${md(endDate)}（会期） ${timeRange}` : timeRange;
 
     const newEvent: EventRecord = {
       id: `evt-manual-${crypto.randomUUID()}`,
@@ -86,7 +103,7 @@ export async function POST(req: NextRequest) {
       resolvedLat: matchedVenue?.latitude ?? muni.centerLat,
       resolvedLng: matchedVenue?.longitude ?? muni.centerLng,
       locationSource: matchedVenue ? "master_dict" : "manual",
-      scheduleNote: parsed.endTime ? `${parsed.startTime}〜${parsed.endTime}` : `${parsed.startTime}〜`,
+      scheduleNote,
       firstStartAt: startAt,
       lastEndAt: endAt,
       occurrences: [
@@ -95,7 +112,7 @@ export async function POST(req: NextRequest) {
           startAt,
           endAt,
           isAllDay: false,
-          datePrecision: "exact_time",
+          datePrecision: isMultiDay ? "multi_day_range" : "exact_time",
         },
       ],
       primarySourceUrl: parsed.sourceUrl || null,

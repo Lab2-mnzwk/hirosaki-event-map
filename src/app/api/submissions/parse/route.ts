@@ -58,9 +58,10 @@ export async function POST(req: NextRequest) {
     }
 
     const date = first.startAt ? first.startAt.slice(0, 10) : "";
+    const endDate = first.endAt && first.endAt.slice(0, 10) > date ? first.endAt.slice(0, 10) : "";
     const startTime = first.startAt ? first.startAt.slice(11, 16) : "";
-    // 複数日期間（終了日が開始日と異なる）の場合、単日フォームの終了時刻には入れない
-    const endTime = first.endAt && first.endAt.slice(0, 10) === date ? first.endAt.slice(11, 16) : "";
+    const rawEndTime = first.endAt ? first.endAt.slice(11, 16) : "";
+    const endTime = rawEndTime && rawEndTime !== "23:59" ? rawEndTime : "";
 
     return NextResponse.json({
       ok: true,
@@ -70,6 +71,7 @@ export async function POST(req: NextRequest) {
         summary: first.summary,
         category: first.category,
         date,
+        endDate,
         startTime,
         endTime,
         municipalityCode: loc.municipalityCode ?? "hirosaki",

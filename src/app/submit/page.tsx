@@ -14,6 +14,7 @@ export default function SubmitEventPage() {
   const [summary, setSummary] = useState("");
   const [category, setCategory] = useState<EventCategory>("marche");
   const [date, setDate] = useState(getTodayJstKey());
+  const [endDate, setEndDate] = useState("");
   const [startTime, setStartTime] = useState("10:00");
   const [endTime, setEndTime] = useState("15:00");
   const [municipalityCode, setMunicipalityCode] = useState<MunicipalityCode>("hirosaki");
@@ -62,6 +63,7 @@ export default function SubmitEventPage() {
         if (d.summary) setSummary(d.summary);
         if (d.category) setCategory(d.category);
         if (d.date) setDate(d.date);
+        setEndDate(d.endDate ?? "");
         if (d.startTime) setStartTime(d.startTime);
         setEndTime(d.endTime ?? "");
         if (d.municipalityCode) setMunicipalityCode(d.municipalityCode);
@@ -102,6 +104,7 @@ export default function SubmitEventPage() {
           summary,
           category,
           date,
+          endDate,
           startTime,
           endTime,
           municipalityCode,
@@ -122,6 +125,7 @@ export default function SubmitEventPage() {
         setCreatedTitle(json.event?.title ?? title);
         setTitle("");
         setSummary("");
+        setEndDate("");
         setPasteText("");
         setParseNotice(null);
         setParseWarnings([]);
@@ -277,14 +281,28 @@ export default function SubmitEventPage() {
           />
         </label>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <label className="block space-y-1">
-            <span className="text-xs font-bold text-slate-700">開催日 *</span>
+            <span className="text-xs font-bold text-slate-700">開催日（開始日） *</span>
             <input
               type="date"
               required
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setDate(next);
+                if (endDate && endDate < next) setEndDate("");
+              }}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-xs font-bold text-slate-700">終了日（複数日の場合・任意）</span>
+            <input
+              type="date"
+              min={date}
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
             />
           </label>

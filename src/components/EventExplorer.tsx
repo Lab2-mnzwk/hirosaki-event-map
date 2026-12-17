@@ -122,7 +122,7 @@ function Explorer({ today }: { today: string }) {
   useEffect(() => {
     if (!isPlaying) return;
     const timer = window.setInterval(() => {
-      setSelection(prev => typeof prev === "number" && prev < range ? prev + 1 : 0);
+      setSelection(prev => typeof prev === "number" && prev < range ? prev + 1 : 1);
     }, 1400);
     return () => window.clearInterval(timer);
   }, [isPlaying, range]);
@@ -151,10 +151,12 @@ function Explorer({ today }: { today: string }) {
   }, [events, selectedMunis, sourceFilter, categoryFilter, searchQuery]);
 
   const calendar = useMemo(() => buildCalendar(keys, filteredEvents), [keys, filteredEvents]);
-  const days = useMemo(() => calendar.slice(0, range + 1), [calendar, range]);
+  // タイムラインは「今日」（keys[1]）から表示する（keys[0]は日曜日の「今週末」集計用のみ内部保持）
+  const days = useMemo(() => calendar.slice(1, range + 1), [calendar, range]);
   const activeEvents = useMemo(() => selectionEvents(calendar.slice(first, last + 1)), [calendar, first, last]);
   const selectedEvent = filteredEvents.find(e => e.id === selectedEventId);
-  const nearby = nearbyDay(calendar, first, last);
+  const rawNearby = nearbyDay(calendar, first, last);
+  const nearby = rawNearby !== null && rawNearby >= 1 ? rawNearby : null;
   const filterCount = Number(selectedMunis.length > 0) + Number(sourceFilter !== "all") +
     Number(categoryFilter !== "all") + Number(Boolean(searchQuery.trim()));
 
@@ -495,7 +497,7 @@ function Explorer({ today }: { today: string }) {
           </div>
           <div className="flex justify-between items-center min-w-0 gap-1 lg:flex-1">
             <div className="flex min-w-0 items-center justify-between lg:gap-3 [&>button]:shrink-0">
-              <button type="button" aria-label="前日" disabled={first === 0} onClick={() => selectDate(first - 1)}
+              <button type="button" aria-label="前日" disabled={first <= 1} onClick={() => selectDate(Math.max(1, first - 1))}
                 className="size-11 grid place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-30">
                 <ChevronLeft size={19} />
               </button>
@@ -579,9 +581,9 @@ function Explorer({ today }: { today: string }) {
           )}
         </aside>
         <div className={`min-w-0 lg:col-span-8 ${view === "list" ? "hidden lg:block" : ""}`}>
-          <TimelineScrubber days={days} first={first} last={last} range={range}
+          <TimelineScrubber days={days} first={Math.max(0, first - 1)} last={Math.max(0, last - 1)} range={range}
             isPlaying={isPlaying} previewEnabled={previewEnabled}
-            onSelectIndex={selectDate}
+            onSelectIndex={idx => selectDate(idx + 1)}
             onChangeRange={n => {
               setIsPlaying(false);
               setSelectedEventId(null);
@@ -589,7 +591,7 @@ function Explorer({ today }: { today: string }) {
               if (last > n) setSelection(1);
             }}
             onTogglePlay={() => {
-              if (weekend) setSelection(first);
+              if (weekend) setSelection(Math.max(1, first));
               setSelectedEventId(null);
               setIsPlaying(!isPlaying);
             }}

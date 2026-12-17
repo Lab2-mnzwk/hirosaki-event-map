@@ -64,7 +64,7 @@ export function TimelineScrubber({
                 {!events.length && <span className="h-0.5 bg-slate-300" />}
               </span>
               <span className={label.isWeekend && !selected ? "text-[#b54027] font-bold" : "font-medium"}>
-                {index === 1 ? "今日" : Number(key.slice(8)) === 1 || index === 0 ? label.short : Number(key.slice(8))}
+                {index === 0 ? "今日" : Number(key.slice(8)) === 1 ? label.short : Number(key.slice(8))}
                 <span className="ml-0.5">({label.weekday})</span>
               </span>
             </button>
