@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 420" role="img" aria-label="STEP 1: Instagramプロフィール画面の右上メニュー（三本線）をタップ">
+  <defs>
+    <style>
+      .t { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; }
+    </style>
+  </defs>
+  <!-- Phone body -->
+  <rect x="10" y="6" width="260" height="408" rx="30" fill="#0f172a"/>
+  <rect x="18" y="14" width="244" height="392" rx="24" fill="#ffffff"/>
+  <!-- Notch & status bar -->
+  <rect x="106" y="20" width="68" height="12" rx="6" fill="#0f172a"/>
+  <text x="34" y="31" class="t" font-size="9" font-weight="700" fill="#334155">9:41</text>
+
+  <!-- IG Top Bar -->
+  <text x="32" y="62" class="t" font-size="13" font-weight="700" fill="#0f172a">your_account ▾</text>
+  <!-- Plus icon -->
+  <rect x="195" y="49" width="16" height="16" rx="4" fill="none" stroke="#334155" stroke-width="1.6"/>
+  <line x1="203" y1="53" x2="203" y2="61" stroke="#334155" stroke-width="1.6" stroke-linecap="round"/>
+  <line x1="199" y1="57" x2="207" y2="57" stroke="#334155" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Hamburger menu icon (TARGET) -->
+  <line x1="227" y1="52" x2="245" y2="52" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="227" y1="57.5" x2="245" y2="57.5" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="227" y1="63" x2="245" y2="63" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- Red highlight circle on hamburger -->
+  <circle cx="236" cy="57.5" r="17" fill="#ef4444" fill-opacity="0.14" stroke="#dc2626" stroke-width="2.5"/>
+
+  <!-- Callout badge pointing to hamburger -->
+  <rect x="148" y="82" width="106" height="28" rx="14" fill="#dc2626"/>
+  <polygon points="234,76 228,83 240,83" fill="#dc2626"/>
+  <text x="201" y="100" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#ffffff">① 右上の ≡ をタップ</text>
+
+  <!-- Profile Header -->
+  <circle cx="56" cy="126" r="24" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1.5"/>
+  <circle cx="56" cy="120" r="8" fill="#94a3b8"/>
+  <path d="M42 142 C44 132, 68 132, 70 142" fill="#94a3b8"/>
+
+  <!-- Stats -->
+  <text x="116" y="122" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#0f172a">42</text>
+  <text x="116" y="136" text-anchor="middle" class="t" font-size="9.5" fill="#64748b">投稿</text>
+  <text x="168" y="122" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#0f172a">320</text>
+  <text x="168" y="136" text-anchor="middle" class="t" font-size="9.5" fill="#64748b">フォロワー</text>
+  <text x="224" y="122" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#0f172a">180</text>
+  <text x="224" y="136" text-anchor="middle" class="t" font-size="9.5" fill="#64748b">フォロー中</text>
+
+  <!-- Bio lines -->
+  <text x="32" y="168" class="t" font-size="11" font-weight="700" fill="#0f172a">弘前イベント主催アカウント</text>
+  <rect x="32" y="176" width="150" height="7" rx="3.5" fill="#cbd5e1"/>
+  <rect x="32" y="188" width="110" height="7" rx="3.5" fill="#e2e8f0"/>
+
+  <!-- Already-Pro check hint box -->
+  <rect x="30" y="206" width="220" height="48" rx="10" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="40" y="222" class="t" font-size="9.5" font-weight="700" fill="#065f46">確認ポイント</text>
+  <text x="40" y="236" class="t" font-size="8.8" fill="#047857">ここに「プロフェッショナルダッシュボード」</text>
+  <text x="40" y="248" class="t" font-size="8.8" fill="#047857">が出ていれば、すでに切替済みです！</text>
+
+  <!-- Action buttons -->
+  <rect x="30" y="262" width="106" height="24" rx="7" fill="#f1f5f9"/>
+  <text x="83" y="278" text-anchor="middle" class="t" font-size="9.5" font-weight="600" fill="#334155">プロフィールを編集</text>
+  <rect x="144" y="262" width="106" height="24" rx="7" fill="#f1f5f9"/>
+  <text x="197" y="278" text-anchor="middle" class="t" font-size="9.5" font-weight="600" fill="#334155">プロフィールをシェア</text>
+
+  <!-- Grid placeholder -->
+  <rect x="24" y="298" width="74" height="66" rx="4" fill="#f1f5f9"/>
+  <rect x="103" y="298" width="74" height="66" rx="4" fill="#e2e8f0"/>
+  <rect x="182" y="298" width="74" height="66" rx="4" fill="#f1f5f9"/>
+
+  <!-- Bottom note -->
+  <rect x="26" y="370" width="228" height="28" rx="8" fill="#f8fafc"/>
+  <text x="140" y="388" text-anchor="middle" class="t" font-size="9.5" font-weight="600" fill="#475569">※ダッシュボード表示があれば既にPro済</text>
+</svg>

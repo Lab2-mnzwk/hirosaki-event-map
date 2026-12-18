@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 420" role="img" aria-label="STEP 4: カテゴリを選び、クリエイターまたはビジネスを選択して完了">
+  <defs>
+    <style>
+      .t { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; }
+    </style>
+  </defs>
+  <!-- Phone body -->
+  <rect x="10" y="6" width="260" height="408" rx="30" fill="#0f172a"/>
+  <rect x="18" y="14" width="244" height="392" rx="24" fill="#ffffff"/>
+  <rect x="106" y="20" width="68" height="12" rx="6" fill="#0f172a"/>
+  <text x="34" y="31" class="t" font-size="9" font-weight="700" fill="#334155">9:41</text>
+
+  <!-- Step 4a mini pill -->
+  <rect x="28" y="44" width="224" height="42" rx="10" fill="#f1f5f9"/>
+  <text x="40" y="61" class="t" font-size="9.5" font-weight="700" fill="#162a42">④-1 カテゴリを選択（例：コミュニティ等）</text>
+  <text x="40" y="76" class="t" font-size="9" fill="#64748b">「プロフィールに表示」はOFFでもOK</text>
+
+  <!-- Step 4b title -->
+  <text x="140" y="110" text-anchor="middle" class="t" font-size="12.5" font-weight="700" fill="#0f172a">アカウント種別を選択</text>
+  <rect x="64" y="118" width="152" height="20" rx="10" fill="#d1fae5"/>
+  <text x="140" y="132" text-anchor="middle" class="t" font-size="10" font-weight="700" fill="#065f46">どちらも無料・自動連携OK!</text>
+
+  <!-- Creator option -->
+  <rect x="26" y="148" width="228" height="62" rx="12" fill="#f0f9ff" stroke="#0284c7" stroke-width="2"/>
+  <circle cx="236" cy="179" r="8" fill="#0284c7"/>
+  <circle cx="236" cy="179" r="3" fill="#ffffff"/>
+  <text x="40" y="170" class="t" font-size="12.5" font-weight="700" fill="#0f172a">クリエイター</text>
+  <text x="40" y="187" class="t" font-size="9.5" fill="#475569">個人活動・作家・サークル・地域団体</text>
+  <text x="40" y="200" class="t" font-size="9" fill="#0369a1">迷ったらこちらでOK</text>
+
+  <!-- Business option -->
+  <rect x="26" y="220" width="228" height="62" rx="12" fill="#f8fafc" stroke="#0284c7" stroke-width="2"/>
+  <circle cx="236" cy="251" r="8" fill="#ffffff" stroke="#0284c7" stroke-width="2"/>
+  <text x="40" y="242" class="t" font-size="12.5" font-weight="700" fill="#0f172a">ビジネス</text>
+  <text x="40" y="259" class="t" font-size="9.5" fill="#475569">店舗・カフェ・施設・企業・商店街</text>
+  <text x="40" y="272" class="t" font-size="9" fill="#475569">住所や連絡先ボタンも設定可能</text>
+
+  <!-- Next button -->
+  <rect x="30" y="296" width="220" height="32" rx="9" fill="#0284c7"/>
+  <text x="140" y="316" text-anchor="middle" class="t" font-size="12" font-weight="700" fill="#ffffff">次へ → 切替完了！</text>
+
+  <!-- Facebook skip note -->
+  <rect x="26" y="340" width="228" height="48" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2"/>
+  <text x="140" y="358" text-anchor="middle" class="t" font-size="9.5" font-weight="700" fill="#92400e">Facebook連携の案内が出たら</text>
+  <text x="140" y="375" text-anchor="middle" class="t" font-size="9.5" fill="#92400e">「今はしない / スキップ」でOKです！</text>
+</svg>

@@ -11,6 +11,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { InstagramGuideSlides } from "@/components/InstagramGuideSlides";
+import { InstagramProGuide } from "@/components/InstagramProGuide";
 import { LAB2_CONTACT_URL, LAB2_URL } from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
@@ -71,6 +72,9 @@ export default function GuidePage() {
 
       {/* Instagram スライド手順案内 */}
       <InstagramGuideSlides />
+
+      {/* Instagram プロアカウント切替手順（画像付き） */}
+      <InstagramProGuide />
 
       {/* 現在まだ完全でない点・試行運用中のご案内 */}
       <section aria-label="現在対応が完全でない点について" className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5 space-y-3">

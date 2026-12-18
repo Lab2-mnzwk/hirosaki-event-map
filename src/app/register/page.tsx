@@ -94,6 +94,9 @@ export default function RegisterOrganizerPage() {
           <Link href="/guide" className="inline-flex min-h-10 items-center gap-1.5 text-xs font-bold text-slate-600 underline underline-offset-4 hover:text-[#162a42]">
             スライドで詳しい手順・注意点を見る <ArrowRight size={14} />
           </Link>
+          <Link href="/guide#ig-pro-guide" className="inline-flex min-h-10 items-center gap-1.5 text-xs font-bold text-sky-800 underline underline-offset-4 hover:text-sky-950">
+            プロアカウント切替手順（画像付き） <ArrowRight size={14} />
+          </Link>
         </div>
       </div>
       <div className="rounded-2xl p-4 bg-emerald-50 text-emerald-950 space-y-2 border border-emerald-200">
@@ -265,7 +268,7 @@ export default function RegisterOrganizerPage() {
 
         {igAccountType === "PERSONAL" ? (
           <p className="text-sm bg-amber-50 border border-amber-200 rounded-xl p-3">
-            個人アカウントはInstagramの仕様上、自動連携の対象外です。<Link className="underline font-bold" href="/submit">イベント投稿フォーム</Link>から1件ずつお送りください（またはInstagram設定からプロアカウントへ無料切替すると自動連携できます）。
+            個人アカウントはInstagramの仕様上、自動連携の対象外です。<Link className="underline font-bold" href="/submit">イベント投稿フォーム</Link>から1件ずつお送りください（またはInstagram設定から<Link className="underline font-bold text-sky-900" href="/guide#ig-pro-guide">プロアカウントへ無料切替（画像付き手順）</Link>すると自動連携できます）。
           </p>
         ) : (
           <div className="space-y-2 pt-2 border-t border-slate-100">

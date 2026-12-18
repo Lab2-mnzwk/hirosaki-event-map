@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 420" role="img" aria-label="STEP 2: 設定とアクティビティを下にスクロールし、アカウントの種類とツールをタップ">
+  <defs>
+    <style>
+      .t { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; }
+    </style>
+  </defs>
+  <!-- Phone body -->
+  <rect x="10" y="6" width="260" height="408" rx="30" fill="#0f172a"/>
+  <rect x="18" y="14" width="244" height="392" rx="24" fill="#ffffff"/>
+  <rect x="106" y="20" width="68" height="12" rx="6" fill="#0f172a"/>
+  <text x="34" y="31" class="t" font-size="9" font-weight="700" fill="#334155">9:41</text>
+
+  <!-- Header -->
+  <text x="32" y="60" class="t" font-size="13" font-weight="700" fill="#0f172a">←  設定とアクティビティ</text>
+  <line x1="18" y1="70" x2="262" y2="70" stroke="#e2e8f0" stroke-width="1"/>
+
+  <!-- Search bar -->
+  <rect x="30" y="80" width="220" height="26" rx="8" fill="#f1f5f9"/>
+  <text x="42" y="97" class="t" font-size="10.5" fill="#94a3b8">検索</text>
+
+  <!-- Upper muted items -->
+  <text x="32" y="126" class="t" font-size="9.5" font-weight="700" fill="#94a3b8">アカウントの公開範囲</text>
+  <text x="32" y="148" class="t" font-size="11" fill="#64748b">アカウントプライバシー</text>
+  <text x="242" y="148" text-anchor="end" class="t" font-size="11" fill="#cbd5e1">›</text>
+  <text x="32" y="172" class="t" font-size="11" fill="#64748b">親しい友達</text>
+  <text x="242" y="172" text-anchor="end" class="t" font-size="11" fill="#cbd5e1">›</text>
+
+  <line x1="28" y1="186" x2="252" y2="186" stroke="#f1f5f9" stroke-width="2"/>
+
+  <!-- Scroll indicator -->
+  <text x="140" y="206" text-anchor="middle" class="t" font-size="9.5" font-weight="700" fill="#64748b">↓ 下のほうへスクロール ↓</text>
+
+  <!-- Pro section -->
+  <text x="32" y="232" class="t" font-size="10" font-weight="700" fill="#475569">プロ向け</text>
+
+  <!-- Highlighted target row -->
+  <rect x="24" y="242" width="232" height="44" rx="12" fill="#fef2f2" stroke="#dc2626" stroke-width="2.5"/>
+  <!-- Small chart icon -->
+  <rect x="36" y="254" width="20" height="20" rx="5" fill="#fee2e2"/>
+  <rect x="40" y="264" width="3" height="6" fill="#dc2626"/>
+  <rect x="45" y="260" width="3" height="10" fill="#dc2626"/>
+  <rect x="50" y="257" width="3" height="13" fill="#dc2626"/>
+
+  <text x="64" y="268" class="t" font-size="11.5" font-weight="700" fill="#0f172a">アカウントの種類とツール</text>
+  <text x="244" y="269" text-anchor="end" class="t" font-size="15" font-weight="700" fill="#dc2626">›</text>
+
+  <!-- Callout badge -->
+  <rect x="52" y="298" width="176" height="28" rx="14" fill="#dc2626"/>
+  <polygon points="140,291 134,299 146,299" fill="#dc2626"/>
+  <text x="140" y="316" text-anchor="middle" class="t" font-size="11" font-weight="700" fill="#ffffff">② ここをタップ</text>
+
+  <!-- Lower muted items -->
+  <text x="32" y="352" class="t" font-size="10.5" fill="#94a3b8">認証をリクエスト</text>
+  <text x="242" y="352" text-anchor="end" class="t" font-size="11" fill="#cbd5e1">›</text>
+  <text x="32" y="376" class="t" font-size="10.5" fill="#94a3b8">ヘルプ</text>
+  <text x="242" y="376" text-anchor="end" class="t" font-size="11" fill="#cbd5e1">›</text>
+</svg>

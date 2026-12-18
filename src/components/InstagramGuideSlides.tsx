@@ -143,6 +143,12 @@ function SlideVisual({ kind }: { kind: SlideItem["visual"] }) {
             </div>
           </div>
         </div>
+        <a
+          href="#ig-pro-guide"
+          className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-800 hover:text-sky-950 underline underline-offset-2 pt-0.5"
+        >
+          <span>プロアカウントへの無料切替手順（画像付き）を下で見る ↓</span>
+        </a>
       </div>
     );
   }
