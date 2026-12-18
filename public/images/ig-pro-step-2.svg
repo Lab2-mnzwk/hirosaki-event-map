@@ -31,7 +31,7 @@
   <text x="140" y="206" text-anchor="middle" class="t" font-size="9.5" font-weight="700" fill="#64748b">↓ 下のほうへスクロール ↓</text>
 
   <!-- Pro section -->
-  <text x="32" y="232" class="t" font-size="10" font-weight="700" fill="#475569">プロ向け</text>
+  <text x="32" y="232" class="t" font-size="10" font-weight="700" fill="#475569">プロフェッショナル向け</text>
 
   <!-- Highlighted target row -->
   <rect x="24" y="242" width="232" height="44" rx="12" fill="#fef2f2" stroke="#dc2626" stroke-width="2.5"/>
