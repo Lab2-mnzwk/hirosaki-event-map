@@ -1,3 +1,30 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json"
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/guide",
+      "destination": "https://aomori-event-map.lab-2.jp/guide",
+      "permanent": true
+    },
+    {
+      "source": "/register",
+      "destination": "https://aomori-event-map.lab-2.jp/register",
+      "permanent": true
+    },
+    {
+      "source": "/submit",
+      "destination": "https://aomori-event-map.lab-2.jp/submit",
+      "permanent": true
+    },
+    {
+      "source": "/",
+      "destination": "https://aomori-event-map.lab-2.jp/?muni=hirosaki&adj=1",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "destination": "https://aomori-event-map.lab-2.jp/?muni=hirosaki&adj=1",
+      "permanent": true
+    }
+  ]
 }
